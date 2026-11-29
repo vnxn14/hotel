@@ -1,0 +1,27 @@
+{
+    "model": "CatBoost",
+    "version": "Tuned V2",
+    "search_method": "GridSearchCV",
+    "cross_validation": "StratifiedGroupKFold",
+    "cv_folds": 3,
+    "n_candidates": 12,
+    "best_parameters": {
+        "depth": 8,
+        "iterations": 700,
+        "l2_leaf_reg": 5,
+        "learning_rate": 0.05
+    },
+    "best_cv_f1": 0.7206098597975424,
+    "best_cv_f1_std": 0.0007071904434771611,
+    "validation_threshold": 0.5,
+    "validation_metrics": {
+        "Accuracy": 0.8130888290713324,
+        "Precision": 0.8102744807121661,
+        "Recall": 0.6541398412936068,
+        "F1-score": 0.7238836881782785,
+        "ROC-AUC": 0.8968757815972845,
+        "PR-AUC": 0.8633654174135845
+    },
+    "tuning_time_seconds": 1521.85942959995,
+    "inference_time_seconds": 0.06253280001692474
+}

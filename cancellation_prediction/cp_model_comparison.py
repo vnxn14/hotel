@@ -46,7 +46,7 @@ tuned_results = []
 tuning_files = {
     "Logistic Regression": "lr_tuning_summary_v2.json",
     "Random Forest": "rf_tuning_summary_v1.json",
-    "CatBoost": "catboost_tuning_summary_v1.json"
+    "CatBoost": "catboost_tuning_summary_v2.json"
 }
 
 # Load LR, RF and CatBoost
@@ -63,7 +63,7 @@ for model_name, filename in tuning_files.items():
 
     row = {
         "Model": model_name,
-        "Version": "Tuned"
+        "Version": summary["version"]
     }
 
     for metric in metrics:
@@ -83,7 +83,7 @@ fnn_validation = fnn_df.iloc[0]
 
 fnn_row = {
     "Model": "FNN",
-    "Version": "Selected"
+    "Version": "Tuned V1"
 }
 
 for metric in metrics:

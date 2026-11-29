@@ -1,23 +1,28 @@
 {
     "model": "Logistic Regression",
     "version": "Tuned V2",
-    "search_method": "RandomizedSearchCV",
+    "search_method": "GridSearchCV",
     "cross_validation": "StratifiedGroupKFold",
     "cv_folds": 3,
-    "n_iter": 24,
+    "n_candidates": 25,
     "best_parameters": {
-        "classifier__class_weight": "balanced",
-        "classifier__C": 10
+        "classifier__C": 1,
+        "classifier__class_weight": {
+            "0": 1,
+            "1": 1.8
+        }
     },
-    "best_cv_f1": 0.6973350995468038,
+    "best_cv_f1": 0.6989282217205455,
+    "best_cv_f1_std": 0.0035589550183625415,
+    "validation_threshold": 0.5,
     "validation_metrics": {
-        "Accuracy": 0.7676087931807986,
-        "Precision": 0.6959344566393569,
-        "Recall": 0.6740530019463992,
-        "F1-score": 0.6848189838758747,
-        "ROC-AUC": 0.8476029087960786,
-        "PR-AUC": 0.8137899962105355
+        "Accuracy": 0.7650291610587707,
+        "Precision": 0.6800231447996529,
+        "Recall": 0.7038478814193742,
+        "F1-score": 0.6917304296645085,
+        "ROC-AUC": 0.8480210807531396,
+        "PR-AUC": 0.8138226795575599
     },
-    "tuning_time_seconds": 66.20565249992069,
-    "inference_time_seconds": 0.0594717999920249
+    "tuning_time_seconds": 92.05269229994155,
+    "inference_time_seconds": 0.05970760004129261
 }
