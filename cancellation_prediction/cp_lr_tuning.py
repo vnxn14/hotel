@@ -117,7 +117,7 @@ import time
 
 # Define hyperparameter search space
 
-# Refined hyperparameter search space (Tuning V2)
+# Refined hyperparameter search space (Tuning V1)
 lr_param_distributions = {
     "classifier__C": [
         0.03, 0.1, 0.3, 1, 3, 10
@@ -276,8 +276,8 @@ models_folder = project_root / "cancellation_prediction" / "saved_models"
 results_folder.mkdir(parents=True, exist_ok=True)
 models_folder.mkdir(parents=True, exist_ok=True)
 
-# 1. Save tuned V2 model with preprocessing
-model_path = models_folder / "lr_tuned_v2.joblib"
+# 1. Save tuned V1 model with preprocessing
+model_path = models_folder / "lr_tuned_v1.joblib"
 
 joblib.dump(
     best_lr_model,
@@ -289,7 +289,7 @@ cv_results_df = pd.DataFrame(
     lr_random_search.cv_results_
 )
 
-cv_results_path = results_folder / "lr_cv_results_v2.csv"
+cv_results_path = results_folder / "lr_cv_results_v1.csv"
 
 cv_results_df.to_csv(
     cv_results_path,
@@ -299,7 +299,7 @@ cv_results_df.to_csv(
 # 3. Save model performance summary
 summary = {
     "model": "Logistic Regression",
-    "version": "Tuned V2",
+    "version": "Tuned V1",
     "search_method": "RandomizedSearchCV",
     "cross_validation": "StratifiedGroupKFold",
     "cv_folds": 3,
@@ -314,7 +314,7 @@ summary = {
     "inference_time_seconds": float(inference_time)
 }
 
-summary_path = results_folder / "lr_tuning_summary_v2.json"
+summary_path = results_folder / "lr_tuning_summary_v1.json"
 
 with open(summary_path, "w", encoding="utf-8") as file:
     json.dump(summary, file, indent=4)
@@ -325,27 +325,3 @@ print("CV Results:", cv_results_path.name)
 print("Summary:", summary_path.name)
 
 
-
-
-
-
-# ==========================================
-# STEP 17A.6: COMPARE LOGISTIC REGRESSION VERSIONS
-# ==========================================
-
-baseline_f1 = 0.6616
-tuned_v1_f1 = 0.6867
-tuned_v2_f1 = tuned_results["F1-score"]
-
-print("\nLogistic Regression F1-score Comparison:")
-print(f"Baseline: {baseline_f1:.4f}")
-print(f"Tuned V1: {tuned_v1_f1:.4f}")
-print(f"Tuned V2: {tuned_v2_f1:.4f}")
-
-print("\nF1-score Improvement vs Baseline:",
-      round((tuned_v2_f1 - baseline_f1) * 100, 2),
-      "percentage points")
-
-print("F1-score Improvement vs Tuned V1:",
-      round((tuned_v2_f1 - tuned_v1_f1) * 100, 2),
-      "percentage points")
