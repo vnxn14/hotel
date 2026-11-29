@@ -53,7 +53,7 @@ from sklearn.metrics import (
 
 # Identify feature types
 categorical_features = X_train.select_dtypes(
-    include=["object", "category"]
+    include=["object","str", "category"]
 ).columns.tolist()
 
 numerical_features = X_train.select_dtypes(
@@ -84,13 +84,7 @@ preprocessor = ColumnTransformer([
 ])
 
 # Full training pipeline
-lr_pipeline = Pipeline([
-    ("preprocessing", preprocessor),
-    ("model", LogisticRegression(
-        max_iter=1000,
-        random_state=42
-    ))
-])
+lr_pipeline = Pipeline([("preprocessing", preprocessor),("model", LogisticRegression())])
 
 # Training Time
 start = time.perf_counter()
@@ -136,11 +130,7 @@ rf_preprocessor = ColumnTransformer([
 # Random Forest Pipeline
 rf_pipeline = Pipeline([
     ("preprocessing", rf_preprocessor),
-    ("model", RandomForestClassifier(
-        n_estimators=100,
-        random_state=42,
-        n_jobs=-1
-    ))
+    ("model", RandomForestClassifier(random_state=42,n_jobs=-1))
 ])
 
 # Training Time
@@ -197,14 +187,7 @@ X_val_cb[numerical_features] = (
 )
 
 # Initialize CatBoost
-cb_model = CatBoostClassifier(
-    iterations=500,
-    depth=6,
-    learning_rate=0.03,
-    loss_function="Logloss",
-    random_seed=42,
-    verbose=False
-)
+cb_model = CatBoostClassifier(random_seed=42,verbose=False)
 
 # Training Time
 start = time.perf_counter()
@@ -236,8 +219,9 @@ print("Inference Time:", round(cb_inference_time, 3), "seconds")
 
 
 
+
 # ==========================================
-# STEP 15E: ANN (MLP) BASELINE
+# STEP 15E: FNN (MLP) DEFAULT BASELINE
 # ==========================================
 
 import numpy as np
@@ -245,63 +229,93 @@ import tensorflow as tf
 from tensorflow import keras
 from tensorflow.keras import layers
 from sklearn.base import clone
+from sklearn.model_selection import GroupShuffleSplit
 
-# For reproducible results
-keras.utils.set_random_seed(42)
+# ==========================================
+# 1. INTERNAL TRAINING / VALIDATION SPLIT
+# ==========================================
 
-# ------------------------------------------
-# 1. PREPROCESS DATA FOR ANN
-# ------------------------------------------
+# Group identical feature combinations
+train_groups = pd.util.hash_pandas_object(
+    X_train, index=False
+)
 
-# Reuse LR preprocessing rules:
-# One-Hot Encoding + StandardScaler
+splitter = GroupShuffleSplit(
+    n_splits=1,
+    test_size=0.20,
+    random_state=42
+)
+
+inner_train_idx, inner_val_idx = next(
+    splitter.split(X_train, y_train, groups=train_groups)
+)
+
+X_inner_train = X_train.iloc[inner_train_idx]
+X_inner_val = X_train.iloc[inner_val_idx]
+
+y_inner_train = y_train.iloc[inner_train_idx]
+y_inner_val = y_train.iloc[inner_val_idx]
+
+# ==========================================
+# 2. PREPROCESS INTERNAL DATA
+# ==========================================
+
+# Reuse LR preprocessing rules
 ann_preprocessor = clone(
     lr_pipeline.named_steps["preprocessing"]
 )
 
-X_train_ann = ann_preprocessor.fit_transform(X_train)
-X_val_ann = ann_preprocessor.transform(X_val)
+inner_preprocessor = clone(ann_preprocessor)
 
-# Convert sparse matrices to dense arrays
-if hasattr(X_train_ann, "toarray"):
-    X_train_ann = X_train_ann.toarray()
-
-if hasattr(X_val_ann, "toarray"):
-    X_val_ann = X_val_ann.toarray()
-
-# TensorFlow uses float32
-X_train_ann = X_train_ann.astype(np.float32)
-X_val_ann = X_val_ann.astype(np.float32)
-
-print("\nANN Training Shape:", X_train_ann.shape)
-print("ANN Validation Shape:", X_val_ann.shape)
-
-# ------------------------------------------
-# 2. BUILD ANN MODEL
-# ------------------------------------------
-
-ann_model = keras.Sequential([
-    keras.Input(shape=(X_train_ann.shape[1],)),
-    layers.Dense(64, activation="relu"),
-    layers.Dense(32, activation="relu"),
-    layers.Dense(1, activation="sigmoid")
-])
-
-# ------------------------------------------
-# 3. COMPILE MODEL
-# ------------------------------------------
-
-ann_model.compile(
-    optimizer=keras.optimizers.Adam(
-        learning_rate=0.001
-    ),
-    loss="binary_crossentropy",
-    metrics=["accuracy"]
+X_inner_train_ann = inner_preprocessor.fit_transform(
+    X_inner_train
 )
 
-# ------------------------------------------
-# 4. EARLY STOPPING
-# ------------------------------------------
+X_inner_val_ann = inner_preprocessor.transform(
+    X_inner_val
+)
+
+# Convert sparse matrices to dense arrays
+if hasattr(X_inner_train_ann, "toarray"):
+    X_inner_train_ann = X_inner_train_ann.toarray()
+
+if hasattr(X_inner_val_ann, "toarray"):
+    X_inner_val_ann = X_inner_val_ann.toarray()
+
+X_inner_train_ann = X_inner_train_ann.astype(np.float32)
+X_inner_val_ann = X_inner_val_ann.astype(np.float32)
+
+# ==========================================
+# 3. BUILD BASELINE FNN
+# ==========================================
+
+def build_baseline_fnn(input_dim):
+
+    model = keras.Sequential([
+        keras.Input(shape=(input_dim,)),
+        layers.Dense(64, activation="relu"),
+        layers.Dense(32, activation="relu"),
+        layers.Dense(1, activation="sigmoid")
+    ])
+
+    model.compile(
+        optimizer=keras.optimizers.Adam(),
+        loss="binary_crossentropy",
+        metrics=["accuracy"]
+    )
+
+    return model
+
+# ==========================================
+# 4. SELECT EPOCHS USING INTERNAL VALIDATION
+# ==========================================
+
+keras.backend.clear_session()
+keras.utils.set_random_seed(42)
+
+inner_model = build_baseline_fnn(
+    X_inner_train_ann.shape[1]
+)
 
 early_stopping = keras.callbacks.EarlyStopping(
     monitor="val_loss",
@@ -309,50 +323,109 @@ early_stopping = keras.callbacks.EarlyStopping(
     restore_best_weights=True
 )
 
-# ------------------------------------------
-# 5. TRAIN ANN MODEL
-# ------------------------------------------
-
-# Training Time
-start = time.perf_counter()
-ann_history = ann_model.fit(
-    X_train_ann,
-    y_train,
-    validation_data=(X_val_ann, y_val),
-    epochs=50,
-    batch_size=64,
+history = inner_model.fit(
+    X_inner_train_ann,
+    y_inner_train.to_numpy(dtype="float32"),
+    validation_data=(
+        X_inner_val_ann,
+        y_inner_val.to_numpy(dtype="float32")
+    ),
+    epochs=35,
+    batch_size=32,
     callbacks=[early_stopping],
+    verbose=0
+)
+
+best_epoch = int(
+    np.argmin(history.history["val_loss"]) + 1
+)
+
+print("\nFNN Baseline Best Epoch:", best_epoch)
+
+# ==========================================
+# 5. PREPROCESS FULL TRAINING DATA
+# ==========================================
+
+ann_preprocessor = clone(
+    lr_pipeline.named_steps["preprocessing"]
+)
+
+X_train_ann = ann_preprocessor.fit_transform(X_train)
+X_val_ann = ann_preprocessor.transform(X_val)
+
+if hasattr(X_train_ann, "toarray"):
+    X_train_ann = X_train_ann.toarray()
+
+if hasattr(X_val_ann, "toarray"):
+    X_val_ann = X_val_ann.toarray()
+
+X_train_ann = X_train_ann.astype(np.float32)
+X_val_ann = X_val_ann.astype(np.float32)
+
+print("\nFNN Training Shape:", X_train_ann.shape)
+print("FNN Validation Shape:", X_val_ann.shape)
+
+# ==========================================
+# 6. TRAIN BASELINE FNN ON FULL TRAINING DATA
+# ==========================================
+
+keras.backend.clear_session()
+keras.utils.set_random_seed(42)
+
+ann_model = build_baseline_fnn(
+    X_train_ann.shape[1]
+)
+
+start = time.perf_counter()
+
+ann_model.fit(
+    X_train_ann,
+    y_train.to_numpy(dtype="float32"),
+    epochs=best_epoch,
+    batch_size=32,
     verbose=1
 )
+
 ann_training_time = time.perf_counter() - start
 
-# ------------------------------------------
-# 6. VALIDATION PREDICTIONS
-# ------------------------------------------
+# ==========================================
+# 7. EVALUATE ON EXTERNAL VALIDATION
+# ==========================================
 
-# Execution Time
 start = time.perf_counter()
+
 ann_prob = ann_model.predict(
-    X_val_ann,
-    verbose=0
+    X_val_ann, verbose=0
 ).ravel()
+
 ann_inference_time = time.perf_counter() - start
 
 ann_pred = (ann_prob >= 0.5).astype(int)
 
-# ------------------------------------------
-# 7. EVALUATE ANN
-# ------------------------------------------
+print("\nFNN Default Baseline Results:")
 
-print("\nANN Baseline Results:")
-print("Accuracy:", round(accuracy_score(y_val, ann_pred), 4))
-print("Precision:", round(precision_score(y_val, ann_pred, zero_division=0), 4))
-print("Recall:", round(recall_score(y_val, ann_pred), 4))
-print("F1-score:", round(f1_score(y_val, ann_pred), 4))
-print("ROC-AUC:", round(roc_auc_score(y_val, ann_prob), 4))
-print("PR-AUC:", round(average_precision_score(y_val, ann_prob), 4))
+print("Accuracy:",
+      round(accuracy_score(y_val, ann_pred), 4))
 
-print("\nEpochs Trained:", len(ann_history.history["loss"]))
-print("Training Time:", round(ann_training_time, 3), "seconds")
-print("Inference Time:", round(ann_inference_time, 3), "seconds")
+print("Precision:",
+      round(precision_score(y_val, ann_pred, zero_division=0), 4))
 
+print("Recall:",
+      round(recall_score(y_val, ann_pred), 4))
+
+print("F1-score:",
+      round(f1_score(y_val, ann_pred), 4))
+
+print("ROC-AUC:",
+      round(roc_auc_score(y_val, ann_prob), 4))
+
+print("PR-AUC (AP):",
+      round(average_precision_score(y_val, ann_prob), 4))
+
+print("\nSelected Epochs:", best_epoch)
+
+print("Training Time:",
+      round(ann_training_time, 3), "seconds")
+
+print("Inference Time:",
+      round(ann_inference_time, 3), "seconds")
