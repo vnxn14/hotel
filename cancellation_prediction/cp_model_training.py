@@ -429,3 +429,52 @@ print("Training Time:",
 
 print("Inference Time:",
       round(ann_inference_time, 3), "seconds")
+
+
+
+
+
+# ==========================================
+# STEP 15F: SAVE DEFAULT BASELINE RESULTS
+# ==========================================
+
+# Create results folder
+results_folder = Path(__file__).resolve().parent / "results"
+results_folder.mkdir(parents=True, exist_ok=True)
+
+# Collect predictions from all four models
+model_predictions = {
+    "Logistic Regression": (y_pred, y_prob),
+    "Random Forest": (rf_pred, rf_prob),
+    "CatBoost": (cb_pred, cb_prob),
+    "FNN": (ann_pred, ann_prob)
+}
+
+# Calculate evaluation metrics
+results = []
+
+for model_name, (predictions, probabilities) in model_predictions.items():
+
+    results.append({
+        "Model": model_name,
+        "Version": "Default",
+        "Accuracy": accuracy_score(y_val, predictions),
+        "Precision": precision_score(y_val, predictions, zero_division=0),
+        "Recall": recall_score(y_val, predictions),
+        "F1-score": f1_score(y_val, predictions),
+        "ROC-AUC": roc_auc_score(y_val, probabilities),
+        "PR-AUC (AP)": average_precision_score(y_val, probabilities)
+    })
+
+# Save to CSV
+results_df = pd.DataFrame(results)
+
+results_df.to_csv(
+    results_folder / "default_baseline_results.csv",
+    index=False
+)
+
+print("\nDefault Baseline Results:")
+print(results_df.round(4).to_string(index=False))
+
+print("\nDefault Baseline Results Saved Successfully!")
