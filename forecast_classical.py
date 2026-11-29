@@ -204,6 +204,8 @@ def fit_sarimax(
     test: pd.Series,
     order: tuple[int, int, int],
     seasonal_order: tuple[int, int, int, int],
+    key: str,
+    output_dir: Path,
 ) -> pd.DataFrame:
     """Fit selected orders on all training dates and update one day at a time."""
     exog_train = fourier_features(train.index)
@@ -212,6 +214,17 @@ def fit_sarimax(
         train, exog=exog_train, order=order, seasonal_order=seasonal_order,
         enforce_stationarity=False, enforce_invertibility=False,
     ).fit(disp=False, maxiter=200)
+    confidence = result.conf_int()
+    coefficient_rows = []
+    for name, value in result.params.items():
+        if name.startswith(("sin", "cos")):
+            coefficient_rows.append({
+                "term": name,
+                "coefficient": float(value),
+                "lower": float(confidence.loc[name].iloc[0]),
+                "upper": float(confidence.loc[name].iloc[1]),
+            })
+    pd.DataFrame(coefficient_rows).to_csv(output_dir / f"sarimax_fourier_{key}.csv", index=False)
     forecasts = []
     for date, actual in test.items():
         one_step = result.get_forecast(steps=1, exog=exog_test.loc[[date]])
@@ -255,11 +268,12 @@ def fit_prophet(
     history = training_frame.copy()
     for date, test_value in test.items():
         forecast = model.predict(pd.DataFrame({"ds": [date]})).iloc[0]
-        rows.append((forecast["yhat"], forecast["yhat_lower"], forecast["yhat_upper"]))
+        rows.append((forecast["yhat"], forecast["yhat_lower"], forecast["yhat_upper"],
+                     forecast["trend"], forecast["weekly"], forecast.get("holidays", 0.0)))
         history = pd.concat([history, pd.DataFrame({"ds": [date], "y": [test_value]})])
         model = make_model()
         model.fit(history)
-    return pd.DataFrame(rows, columns=["yhat", "lower", "upper"], index=test.index)
+    return pd.DataFrame(rows, columns=["yhat", "lower", "upper", "trend", "weekly", "holidays"], index=test.index)
 
 
 def tune_prophet(train: pd.Series, key: str, holidays: str, log_lines: list[str]):
@@ -322,7 +336,7 @@ def run_series(
 
     forecasts = {
         "Seasonal Naive (weekly)": seasonal_naive(train, test, WEEK),
-        "SARIMAX": fit_sarimax(train, test, sarima_order, seasonal_order),
+        "SARIMAX": fit_sarimax(train, test, sarima_order, seasonal_order, key, output_dir),
         "Prophet": fit_prophet(
             train, test, holidays,
             changepoint_prior_scale=prophet_changepoint_scale,
@@ -332,6 +346,11 @@ def run_series(
 
     metric_rows = []
     forecast_frames = []
+    prophet = forecasts["Prophet"]
+    pd.DataFrame({"date": test.index, **{column: prophet[column].values
+        for column in ("trend", "weekly", "holidays")}}).to_csv(
+            output_dir / f"prophet_components_{key}.csv", index=False
+        )
     for model_name, prediction in forecasts.items():
         prediction["yhat"] = prediction["yhat"].clip(lower=0)
         metric_rows.append({

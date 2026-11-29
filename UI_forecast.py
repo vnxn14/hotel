@@ -42,6 +42,14 @@ def load_dashboard_data() -> dict:
         index=["key", "date"], columns="model", values="yhat"
     ).reset_index().rename(columns={"key": "hotel_key", "date": "Date"})
     classical_forecasts.columns.name = None
+    classical_interpretation = {}
+    for key in ("city", "resort", "all"):
+        coefficient_path = CLASSICAL_DIR / f"sarimax_fourier_{key}.csv"
+        component_path = CLASSICAL_DIR / f"prophet_components_{key}.csv"
+        classical_interpretation[key] = {
+            "sarimax": pd.read_csv(coefficient_path) if coefficient_path.is_file() else pd.DataFrame(),
+            "prophet": pd.read_csv(component_path, parse_dates=["date"]) if component_path.is_file() else pd.DataFrame(),
+        }
     
     # Load Historical Training Data (standardizing the date column name to 'Date')
     train_city = pd.read_csv(out_dir / "ts_city_features_train.csv", parse_dates=["arrival_date"])
@@ -70,6 +78,7 @@ def load_dashboard_data() -> dict:
         "preds_resort": preds_resort,
         "preds_all": preds_all,
         "classical_forecasts": classical_forecasts,
+        "classical_interpretation": classical_interpretation,
         "train_city": train_city, 
         "train_resort": train_resort,
         "train_all": train_all,
@@ -232,6 +241,7 @@ fig_forecast.update_layout(
     plot_bgcolor="#162127", 
     paper_bgcolor="#162127", 
     font_color="white",
+    legend=dict(font=dict(color="#FFFFFF")),
     hovermode="x unified", 
     height=400, 
     margin=dict(l=0, r=0, t=30, b=0)
@@ -312,12 +322,59 @@ with row1_col1:
                 fig_rf.update_layout(plot_bgcolor="#162127", paper_bgcolor="#162127", font_color="white", height=300, margin=dict(l=0, r=0, t=0, b=0))
                 fig_rf.update_yaxes(autorange="reversed")
                 st.plotly_chart(fig_rf, width="stretch")
-   
 
 with row1_col2:
     st.markdown("#### Staffing plan, next 4 weeks")
     st.caption(" front-desk per 600 bookings, 1 housekeeper per 75 room-nights.")
     st.dataframe(data["staffing_plan"], hide_index=True, width="stretch")
+
+    with st.expander("View Classical Model Interpretation 📈"):
+        classical_actuals = pd.read_csv(CLASSICAL_DIR / "forecasts.csv", parse_dates=["date"])
+        naive = classical_actuals[
+            (classical_actuals["key"] == hotel_key)
+            & (classical_actuals["model"] == "Seasonal Naive (weekly)")
+        ]
+        if not naive.empty:
+            st.markdown("**Weekly Seasonal Naive: actual vs. lag-7 forecast**")
+            fig_naive = px.scatter(
+                naive, x="y_true", y="yhat",
+                labels={"y_true": "Actual bookings/day", "yhat": "7-day-lag forecast"},
+            )
+            upper = max(naive["y_true"].max(), naive["yhat"].max())
+            fig_naive.add_shape(type="line", x0=0, y0=0, x1=upper, y1=upper,
+                                line=dict(dash="dash", color="gray"))
+            fig_naive.update_layout(plot_bgcolor="#162127", paper_bgcolor="#162127",
+                                    font_color="white", height=300)
+            st.plotly_chart(fig_naive, width="stretch")
+
+        interpretation = data["classical_interpretation"][hotel_key]
+        coefficients = interpretation["sarimax"]
+        prophet_parts = interpretation["prophet"]
+        st.markdown("**SARIMAX yearly Fourier coefficients**")
+        if not coefficients.empty:
+            fig_coef = px.bar(
+                coefficients, x="coefficient", y="term", orientation="h",
+                error_x=coefficients["upper"] - coefficients["coefficient"],
+                error_x_minus=coefficients["coefficient"] - coefficients["lower"],
+                labels={"coefficient": "Estimated effect", "term": "Fourier term"},
+            )
+            fig_coef.update_layout(plot_bgcolor="#162127", paper_bgcolor="#162127",
+                                   font_color="white", height=300)
+            st.plotly_chart(fig_coef, width="stretch")
+        else:
+            st.info("Run forecast_classical.py to save SARIMAX coefficients.")
+
+        st.markdown("**Prophet trend and weekly components**")
+        if not prophet_parts.empty:
+            fig_parts = px.line(
+                prophet_parts, x="date", y=["trend", "weekly"],
+                labels={"date": "Date", "value": "Bookings", "variable": "Component"},
+            )
+            fig_parts.update_layout(plot_bgcolor="#162127", paper_bgcolor="#162127",
+                                   font_color="white", height=300)
+            st.plotly_chart(fig_parts, width="stretch")
+        else:
+            st.info("Run forecast_classical.py to save Prophet components.")
 
 row2_col1, row2_col2 = st.columns(2)
 
