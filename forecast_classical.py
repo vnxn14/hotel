@@ -5,7 +5,7 @@ Input files are created by ``prep_forecasting.py``:
 
 Outputs:
     forecasts.csv       Actual values and predictions for each test date
-    metrics.csv         MAE, RMSE, and weekly Seasonal Naive MASE
+    metrics.csv         MAE, RMSE, and previous-day naive MASE
     diagnostics.txt     Training-series diagnostics and selected SARIMAX orders
     plots/              Diagnostics and forecast comparison plots
 
@@ -70,9 +70,10 @@ def load_series(data_dir: Path, key: str, test_ratio: float) -> tuple[pd.Series,
 
 
 def calculate_metrics(y_true: pd.Series, y_pred: pd.Series, train: pd.Series) -> dict[str, float]:
-    """Calculate MAE, RMSE, and MASE scaled by weekly naive training error."""
+    """Calculate MAE, RMSE, and MASE scaled by previous-day naive training error."""
     errors = np.asarray(y_true, dtype=float) - np.asarray(y_pred, dtype=float)
-    scale = np.mean(np.abs(train.values[WEEK:] - train.values[:-WEEK]))
+    # Match train_ml_forecast.py: naive training forecast for each day is yesterday's value.
+    scale = np.mean(np.abs(train.values[1:] - train.values[:-1]))
     mase = np.mean(np.abs(errors)) / scale if scale else np.nan
     return {
         "MAE": float(np.mean(np.abs(errors))),
@@ -144,39 +145,73 @@ def fourier_features(index: pd.DatetimeIndex, k: int = FOURIER_K) -> pd.DataFram
     return pd.DataFrame(features, index=index)
 
 
+def _sarimax_walk_forward(
+    train: pd.Series,
+    validation: pd.Series,
+    order: tuple[int, int, int],
+    seasonal_order: tuple[int, int, int, int],
+) -> tuple[np.ndarray, float]:
+    """Fit on train, predict validation one day at a time, and append each actual."""
+    exog_train = fourier_features(train.index)
+    exog_validation = fourier_features(validation.index)
+    result = SARIMAX(
+        train, exog=exog_train, order=order, seasonal_order=seasonal_order,
+        enforce_stationarity=False, enforce_invertibility=False,
+    ).fit(disp=False, maxiter=200)
+    predictions = []
+    for date, actual in validation.items():
+        one_step = result.get_forecast(steps=1, exog=exog_validation.loc[[date]])
+        predictions.append(float(one_step.predicted_mean.iloc[0]))
+        observation = pd.Series([actual], index=[date], name=train.name)
+        result = result.append(observation, exog=exog_validation.loc[[date]], refit=False)
+    return np.asarray(predictions), float(result.aic)
+
+
+def tune_sarimax(train: pd.Series, key: str, log_lines: list[str]):
+    """Select SARIMAX orders by two expanding-window validation folds (MAE)."""
+    validation_days = 14
+    if len(train) <= validation_days * 2 + 100:
+        raise ValueError("Not enough training history for SARIMAX tuning folds")
+    folds = [
+        (train.iloc[:-2 * validation_days], train.iloc[-2 * validation_days:-validation_days]),
+        (train.iloc[:-validation_days], train.iloc[-validation_days:]),
+    ]
+    scores = []
+    for order, seasonal_order in itertools.product(SARIMA_ORDERS, SEASONAL_ORDERS):
+        fold_mae = []
+        fold_aic = []
+        try:
+            for fold_train, validation in folds:
+                prediction, aic = _sarimax_walk_forward(fold_train, validation, order, seasonal_order)
+                fold_mae.append(float(np.mean(np.abs(validation.values - np.maximum(prediction, 0)))))
+                fold_aic.append(aic)
+            scores.append((np.mean(fold_mae), np.mean(fold_aic), order, seasonal_order))
+        except Exception as exc:
+            logging.warning("Tuning SARIMAX %s x %s failed for %s: %s", order, seasonal_order, key, exc)
+    if not scores:
+        raise RuntimeError(f"All SARIMAX validation candidates failed for '{key}'")
+    scores.sort(key=lambda row: row[0])
+    best_mae, best_aic, order, seasonal_order = scores[0]
+    log_lines.append(
+        f"[{key}] SARIMAX tuned by 2x14-day walk-forward MAE: {order} x {seasonal_order}; "
+        f"validation MAE {best_mae:.2f}, mean AIC {best_aic:.1f}"
+    )
+    return order, seasonal_order
+
+
 def fit_sarimax(
     train: pd.Series,
     test: pd.Series,
-    log_lines: list[str],
-    key: str,
+    order: tuple[int, int, int],
+    seasonal_order: tuple[int, int, int, int],
 ) -> pd.DataFrame:
-    """Choose parameters by training AIC, then refit/update one day at a time."""
+    """Fit selected orders on all training dates and update one day at a time."""
     exog_train = fourier_features(train.index)
     exog_test = fourier_features(test.index)
-    best = None
-
-    for order, seasonal_order in itertools.product(SARIMA_ORDERS, SEASONAL_ORDERS):
-        try:
-            result = SARIMAX(
-                train,
-                exog=exog_train,
-                order=order,
-                seasonal_order=seasonal_order,
-                enforce_stationarity=False,
-                enforce_invertibility=False,
-            ).fit(disp=False, maxiter=200)
-            if best is None or result.aic < best[0]:
-                best = (result.aic, order, seasonal_order, result)
-        except Exception as exc:
-            logging.warning("SARIMAX %s x %s failed: %s", order, seasonal_order, exc)
-
-    if best is None:
-        raise RuntimeError(f"All SARIMAX parameter combinations failed for '{key}'")
-
-    aic, order, seasonal_order, result = best
-    log_lines.append(
-        f"[{key}] SARIMAX order {order} x {seasonal_order} + Fourier K={FOURIER_K} (AIC {aic:.1f})"
-    )
+    result = SARIMAX(
+        train, exog=exog_train, order=order, seasonal_order=seasonal_order,
+        enforce_stationarity=False, enforce_invertibility=False,
+    ).fit(disp=False, maxiter=200)
     forecasts = []
     for date, actual in test.items():
         one_step = result.get_forecast(steps=1, exog=exog_test.loc[[date]])
@@ -240,11 +275,12 @@ def run_series(
         key, len(train), train.index[0].date(), train.index[-1].date(), len(test), test.index[0].date(),
     )
     save_diagnostics(train, key, plot_dir, log_lines)
+    sarima_order, seasonal_order = tune_sarimax(train, key, log_lines)
 
     forecasts = {
         "Seasonal Naive (weekly)": seasonal_naive(train, test, WEEK),
         "Seasonal Naive (yearly)": seasonal_naive(train, test, 365),
-        "SARIMAX": fit_sarimax(train, test, log_lines, key),
+        "SARIMAX": fit_sarimax(train, test, sarima_order, seasonal_order),
         "Prophet": fit_prophet(train, test, holidays),
     }
 

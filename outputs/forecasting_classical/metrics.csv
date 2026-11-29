@@ -1,13 +1,13 @@
 key,model,MAE,RMSE,MASE
-all,Seasonal Naive (weekly),46.359,60.045,0.932
-all,Seasonal Naive (yearly),49.392,61.516,0.993
-all,SARIMAX,33.454,43.488,0.673
-all,Prophet,37.389,50.503,0.752
-city,Seasonal Naive (weekly),38.843,52.188,0.942
-city,Seasonal Naive (yearly),40.536,52.512,0.983
-city,SARIMAX,28.081,37.667,0.681
-city,Prophet,31.657,44.073,0.768
-resort,Seasonal Naive (weekly),19.359,26.826,0.925
-resort,Seasonal Naive (yearly),21.222,27.672,1.014
-resort,SARIMAX,14.382,19.625,0.687
-resort,Prophet,13.716,19.269,0.656
+all,Seasonal Naive (weekly),46.359,60.045,0.815
+all,Seasonal Naive (yearly),49.392,61.516,0.868
+all,SARIMAX,33.451,43.001,0.588
+all,Prophet,37.389,50.503,0.657
+city,Seasonal Naive (weekly),38.843,52.188,0.828
+city,Seasonal Naive (yearly),40.536,52.512,0.864
+city,SARIMAX,28.145,37.784,0.6
+city,Prophet,31.657,44.073,0.675
+resort,Seasonal Naive (weekly),19.359,26.826,0.844
+resort,Seasonal Naive (yearly),21.222,27.672,0.925
+resort,SARIMAX,14.382,19.625,0.627
+resort,Prophet,13.716,19.269,0.598
