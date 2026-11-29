@@ -13,11 +13,12 @@ import streamlit as st
 # ==========================================
 # 1. PAGE CONFIGURATION
 # ==========================================
-st.set_page_config(
-    page_title="Hotel Demand Dashboard", 
-    layout="wide",
-    initial_sidebar_state="collapsed"
-)
+if __name__ == "__main__":
+    st.set_page_config(
+        page_title="Hotel Booking Analytics and Decision Support System",
+        layout="wide",
+        initial_sidebar_state="collapsed",
+    )
 
 BASE_DIR = Path(__file__).resolve().parent
 PROCESSED_DIR = BASE_DIR / "processed_data"
