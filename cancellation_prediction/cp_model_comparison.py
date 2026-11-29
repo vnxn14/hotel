@@ -45,7 +45,7 @@ tuned_results = []
 # Tuning summary files
 tuning_files = {
     "Logistic Regression": "lr_tuning_summary_v2.json",
-    "Random Forest": "rf_tuning_summary_v1.json",
+    "Random Forest": "rf_tuning_summary_v2.json",
     "CatBoost": "catboost_tuning_summary_v2.json"
 }
 
