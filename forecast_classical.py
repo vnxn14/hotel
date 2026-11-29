@@ -226,6 +226,8 @@ def fit_prophet(
     train: pd.Series,
     test: pd.Series,
     holidays: str,
+    changepoint_prior_scale: float = 0.05,
+    seasonality_prior_scale: float = 10.0,
 ) -> pd.DataFrame:
     """Update Prophet with each observed test day before predicting the next day."""
     try:
@@ -233,16 +235,21 @@ def fit_prophet(
     except ImportError as exc:
         raise ImportError("Prophet is required. Install it with `python -m pip install prophet`.") from exc
 
-    model = Prophet(
-    interval_width=0.95,
-    weekly_seasonality=True,
-    yearly_seasonality=False,
-    daily_seasonality=False,
-    )
-    if holidays:
-        model.add_country_holidays(country_name=holidays)
-
     training_frame = pd.DataFrame({"ds": train.index, "y": train.values})
+    def make_model():
+        model = Prophet(
+            interval_width=0.95,
+            weekly_seasonality=True,
+            yearly_seasonality=False,
+            daily_seasonality=False,
+            changepoint_prior_scale=changepoint_prior_scale,
+            seasonality_prior_scale=seasonality_prior_scale,
+        )
+        if holidays:
+            model.add_country_holidays(country_name=holidays)
+        return model
+
+    model = make_model()
     model.fit(training_frame)
     rows = []
     history = training_frame.copy()
@@ -250,11 +257,44 @@ def fit_prophet(
         forecast = model.predict(pd.DataFrame({"ds": [date]})).iloc[0]
         rows.append((forecast["yhat"], forecast["yhat_lower"], forecast["yhat_upper"]))
         history = pd.concat([history, pd.DataFrame({"ds": [date], "y": [test_value]})])
-        model = Prophet(interval_width=0.95, weekly_seasonality=True, yearly_seasonality=False, daily_seasonality=False)
-        if holidays:
-            model.add_country_holidays(country_name=holidays)
+        model = make_model()
         model.fit(history)
     return pd.DataFrame(rows, columns=["yhat", "lower", "upper"], index=test.index)
+
+
+def tune_prophet(train: pd.Series, key: str, holidays: str, log_lines: list[str]):
+    """Select Prophet trend/weekly-seasonality priors using expanding walk-forward folds."""
+    validation_days = 7
+    folds = [
+        (train.iloc[:-2 * validation_days], train.iloc[-2 * validation_days:-validation_days]),
+        (train.iloc[:-validation_days], train.iloc[-validation_days:]),
+    ]
+    candidates = [(0.01, 1.0), (0.01, 10.0), (0.1, 1.0), (0.1, 10.0)]
+    scores = []
+    for changepoint_scale, seasonality_scale in candidates:
+        fold_mae = []
+        try:
+            for fold_train, validation in folds:
+                prediction = fit_prophet(
+                    fold_train, validation, holidays,
+                    changepoint_prior_scale=changepoint_scale,
+                    seasonality_prior_scale=seasonality_scale,
+                )
+                fold_mae.append(float(np.mean(np.abs(
+                    validation.values - np.maximum(prediction["yhat"].values, 0)
+                ))))
+            scores.append((float(np.mean(fold_mae)), changepoint_scale, seasonality_scale))
+        except Exception as exc:
+            logging.warning("Prophet tuning candidate failed for %s: %s", key, exc)
+    if not scores:
+        raise RuntimeError(f"All Prophet validation candidates failed for '{key}'")
+    validation_mae, changepoint_scale, seasonality_scale = min(scores)
+    log_lines.append(
+        f"[{key}] Prophet tuned by 2x7-day walk-forward MAE: "
+        f"changepoint_prior_scale={changepoint_scale:g}, "
+        f"seasonality_prior_scale={seasonality_scale:g}; validation MAE {validation_mae:.2f}"
+    )
+    return changepoint_scale, seasonality_scale
 
 
 # Run and save one series
@@ -276,12 +316,18 @@ def run_series(
     )
     save_diagnostics(train, key, plot_dir, log_lines)
     sarima_order, seasonal_order = tune_sarimax(train, key, log_lines)
+    prophet_changepoint_scale, prophet_seasonality_scale = tune_prophet(
+        train, key, holidays, log_lines
+    )
 
     forecasts = {
         "Seasonal Naive (weekly)": seasonal_naive(train, test, WEEK),
-        "Seasonal Naive (yearly)": seasonal_naive(train, test, 365),
         "SARIMAX": fit_sarimax(train, test, sarima_order, seasonal_order),
-        "Prophet": fit_prophet(train, test, holidays),
+        "Prophet": fit_prophet(
+            train, test, holidays,
+            changepoint_prior_scale=prophet_changepoint_scale,
+            seasonality_prior_scale=prophet_seasonality_scale,
+        ),
     }
 
     metric_rows = []

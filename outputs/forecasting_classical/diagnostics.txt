@@ -1,6 +1,9 @@
 [all] ADF p-value: raw 0.079 | d=1 0.000 | seasonal diff (lag 7) 0.000
 [all] SARIMAX tuned by 2x14-day walk-forward MAE: (2, 0, 2) x (0, 1, 1, 7); validation MAE 31.76, mean AIC 6345.0
+[all] Prophet tuned by 2x7-day walk-forward MAE: changepoint_prior_scale=0.01, seasonality_prior_scale=10; validation MAE 21.96
 [city] ADF p-value: raw 0.080 | d=1 0.000 | seasonal diff (lag 7) 0.000
 [city] SARIMAX tuned by 2x14-day walk-forward MAE: (1, 0, 1) x (1, 1, 1, 7); validation MAE 22.29, mean AIC 6160.6
+[city] Prophet tuned by 2x7-day walk-forward MAE: changepoint_prior_scale=0.01, seasonality_prior_scale=1; validation MAE 16.44
 [resort] ADF p-value: raw 0.002 | d=1 0.000 | seasonal diff (lag 7) 0.000
 [resort] SARIMAX tuned by 2x14-day walk-forward MAE: (2, 0, 2) x (0, 1, 1, 7); validation MAE 20.87, mean AIC 5385.6
+[resort] Prophet tuned by 2x7-day walk-forward MAE: changepoint_prior_scale=0.1, seasonality_prior_scale=1; validation MAE 13.46
