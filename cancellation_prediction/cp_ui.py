@@ -5,7 +5,9 @@ import streamlit as st
 import pandas as pd
 import numpy as np
 import matplotlib.pyplot as plt
+import pycountry
 from pathlib import Path
+from datetime import date, timedelta
 from sklearn.metrics import confusion_matrix, roc_curve, roc_auc_score, precision_recall_curve, average_precision_score
 from cp_functions import MODEL_FILES, predict_cancellation, calculate_revenue_at_risk, explain_prediction, rank_bookings, get_model_performance
 
@@ -74,12 +76,20 @@ with tab1:
         category_options = {}
 
         for col in categorical_features:
+            
+            options = sorted(
+                X_train[col].dropna().astype(str).unique().tolist()
+            )
 
-            options = sorted(X_train[col].dropna().astype(str).unique().tolist())
-
-            if "Unknown" not in options: options.append("Unknown")
+            if col in {"market_segment", "distribution_channel", "country"}:
+                options = [
+                    option for option in options
+                    if option != "Unknown"
+                ]
 
             category_options[col] = options
+
+
 
         numeric_defaults = (X_train[numeric_features].median().to_dict())
         example_booking = X_train.iloc[0].to_dict()
@@ -112,23 +122,93 @@ with tab1:
         "the booking you want to evaluate."
     )
 
+    
+    # CHECK-IN AND CHECK-OUT CALENDAR
+    st.markdown("#### Stay Dates")
+
+    if "booking_check_in" not in st.session_state:
+        st.session_state["booking_check_in"] = date.today()
+
+    if "booking_check_out" not in st.session_state:
+        st.session_state["booking_check_out"] = (
+            st.session_state["booking_check_in"] + timedelta(days=1)
+        )
+
+    def update_check_out():
+        check_in_date = st.session_state["booking_check_in"]
+        check_out_date = st.session_state["booking_check_out"]
+
+        if check_out_date <= check_in_date:
+            st.session_state["booking_check_out"] = (
+                check_in_date + timedelta(days=1)
+            )
+
+    date_col1, date_col2 = st.columns(2)
+
+    with date_col1:
+        check_in = st.date_input(
+            "Check-in Date",
+            min_value=date.today(),
+            key="booking_check_in",
+            on_change=update_check_out
+        )
+
+    with date_col2:
+        check_out = st.date_input(
+            "Check-out Date",
+            min_value=check_in + timedelta(days=1),
+            key="booking_check_out"
+        )
+
+    # BOOKING INFORMATION FORM
     with st.form("booking_prediction_form"):
 
         booking_inputs = {}
 
 
-        # ORGANIZE BOOKING FEATURES
-        advanced_features = {"historical_cancellation_rate", "weekend_stay_ratio"}
 
+
+
+        # ORGANIZE BOOKING FEATURES
+        # Automatically generated from check-in / check-out dates
+        date_features = {
+            "arrival_month_num",
+            "arrival_date_day_of_month",
+            "arrival_season",
+            "is_weekend_arrival",
+            "stays_in_weekend_nights",
+            "stays_in_week_nights",
+            "total_stay_nights",
+            "weekend_stay_ratio"
+        }
+
+        
+        history_features = {
+            "has_booking_history",
+            "historical_cancellation_rate"
+        }
+
+        advanced_features = set()
+
+       
+        guest_features = {"total_guests", "has_children"}
+
+        
         standard_features = [
             feature for feature in feature_columns
             if feature not in advanced_features
+            and feature not in date_features
+            and feature not in guest_features
+            and feature not in history_features
         ]
+
+
 
         available_advanced_features = [
             feature for feature in feature_columns
             if feature in advanced_features
         ]
+
 
 
 
@@ -138,6 +218,34 @@ with tab1:
 
             label = feature.replace("_", " ").title()
             default_value = example_booking[feature]
+            
+            
+            
+            
+            # YES / NO BOOKING FEATURES
+            if feature in {"has_agent", "has_company", "is_repeated_guest"}:
+
+                question = {
+                    "is_repeated_guest": "Repeated Guest",
+                    "has_agent": "Agent",
+                    "has_company": "Company"
+                }[feature]
+
+                booking_inputs[feature] = st.selectbox(
+                    question,
+                    options=[0, 1],
+                    index=(
+                        1 if pd.notna(default_value)
+                        and int(default_value) == 1 else 0
+                    ),
+                    format_func=lambda value: (
+                        "Yes" if value == 1 else "No"
+                    ),
+                    key=f"booking_yesno_{feature}"
+                )
+
+                return
+
 
 
             # Categorical features
@@ -150,13 +258,53 @@ with tab1:
                 else:
                     default_value = str(default_value)
 
+                
+                
                 default_index = (
                     options.index(default_value)
                     if default_value in options
-                    else options.index("Unknown")
+                    else None
                 )
 
-                booking_inputs[feature] = st.selectbox(label, options=options, index=default_index, key=f"booking_{feature}")
+
+
+                
+                meal_labels = {
+                    "BB": "Bed & Breakfast",
+                    "HB": "Half Board",
+                    "FB": "Full Board",
+                    "SC": "No Meals",
+                    "Undefined": "Not Specified (Undefined)"
+                }
+                
+                
+                
+                
+                # DISPLAY USER-FRIENDLY CATEGORY LABELS
+                def display_category_option(value):
+
+                    if feature == "meal":
+                        return meal_labels.get(value, value)
+
+                    if feature == "country":
+                        country = pycountry.countries.get(alpha_3=value)
+
+                        if country is not None:
+                            return f"{country.name} ({value})"
+
+                        return value
+
+                    return value
+
+                booking_inputs[feature] = st.selectbox(
+                    label,
+                    options=options,
+                    index=default_index,
+                    format_func=display_category_option,
+                    key=f"booking_{feature}"
+                )
+
+
 
 
             # Numerical features
@@ -168,15 +316,25 @@ with tab1:
                 if pd.isna(default_value):
                     default_value = 0.0
 
+                
                 is_integer = feature in integer_features
 
-                booking_inputs[feature] = st.number_input(
-                    label,
-                    value=float(default_value),
-                    step=1.0 if is_integer else 0.01,
-                    format="%.0f" if is_integer else "%.4f",
-                    key=f"booking_{feature}"
-                )
+                if is_integer:
+                    booking_inputs[feature] = st.number_input(
+                        label,
+                        min_value=0,
+                        value=max(0, int(default_value)),
+                        step=1,
+                        key=f"booking_{feature}"
+                    )
+                else:
+                    booking_inputs[feature] = st.number_input(
+                        label,
+                        value=float(default_value),
+                        step=0.01,
+                        format="%.4f",
+                        key=f"booking_{feature}"
+                    )
 
 
 
@@ -238,6 +396,132 @@ with tab1:
 
         with button_col2:
             add_to_ranking = st.form_submit_button("➕ Add Booking to Ranking List", use_container_width=True)
+        
+        
+        
+        
+    # AUTOMATIC STAY FEATURE CALCULATION
+    if submitted or add_to_ranking:
+        
+        
+        
+        # REQUIRE VALID CATEGORICAL SELECTIONS
+        required_fields = [
+            "market_segment",
+            "distribution_channel",
+            "country"
+        ]
+
+        missing_fields = [
+            field for field in required_fields
+            if booking_inputs.get(field) is None
+        ]
+
+        if missing_fields:
+            labels = [
+                field.replace("_", " ").title()
+                for field in missing_fields
+            ]
+
+            st.error(
+                "Please select: " + ", ".join(labels)
+            )
+            st.stop()
+
+
+        if check_out <= check_in:
+            st.error("Check-out Date must be after Check-in Date.")
+            st.stop()
+        
+        
+        
+        # AUTOMATIC GUEST FEATURE CALCULATION
+        adults = int(booking_inputs["adults"])
+        children = int(booking_inputs["children"])
+        babies = int(booking_inputs["babies"])
+
+        total_guests = adults + children + babies
+
+        if total_guests == 0:
+            st.error("A booking must have at least one guest.")
+            st.stop()
+
+        booking_inputs["total_guests"] = total_guests
+        booking_inputs["has_children"] = int(
+            children > 0 or babies > 0
+        )
+        
+        
+        
+        
+        
+        # AUTOMATIC BOOKING HISTORY CALCULATION
+        previous_cancellations = int(
+            booking_inputs["previous_cancellations"]
+        )
+
+        previous_not_canceled = int(
+            booking_inputs["previous_bookings_not_canceled"]
+        )
+
+        total_previous_bookings = (
+            previous_cancellations + previous_not_canceled
+        )
+
+        booking_inputs["has_booking_history"] = int(
+            total_previous_bookings > 0
+        )
+
+        booking_inputs["historical_cancellation_rate"] = (
+            previous_cancellations / total_previous_bookings
+            if total_previous_bookings > 0
+            else 0.0
+        )
+
+
+
+        # Total number of nights
+        total_nights = (check_out - check_in).days
+
+        # Saturday and Sunday nights
+        weekend_nights = sum(
+            (check_in + timedelta(days=i)).weekday() >= 5
+            for i in range(total_nights)
+        )
+
+        weekday_nights = total_nights - weekend_nights
+
+        # Arrival month and season
+        arrival_month = check_in.month
+
+        if arrival_month in [12, 1, 2]:
+            arrival_season = "Winter"
+        elif arrival_month in [3, 4, 5]:
+            arrival_season = "Spring"
+        elif arrival_month in [6, 7, 8]:
+            arrival_season = "Summer"
+        else:
+            arrival_season = "Autumn"
+
+        # Generate model input features
+        booking_inputs.update({
+            "arrival_month_num": arrival_month,
+            "arrival_date_day_of_month": check_in.day,
+            "arrival_season": arrival_season,
+            "is_weekend_arrival": int(check_in.weekday() >= 5),
+            "stays_in_weekend_nights": weekend_nights,
+            "stays_in_week_nights": weekday_nights,
+            "total_stay_nights": total_nights,
+            "weekend_stay_ratio": weekend_nights / total_nights
+        })
+
+        # Verify all 29 model features are available
+        missing_features = set(feature_columns) - set(booking_inputs)
+
+        if missing_features:
+            st.error(f"Missing model features: {sorted(missing_features)}")
+            st.stop()
+
 
 
 
@@ -531,7 +815,7 @@ with tab3:
         # MODEL PERFORMANCE TABLE
         st.subheader("Model Performance Comparison")
 
-        df = get_model_performance().drop(columns=["Version", "Brier Score", "Log Loss"])
+        df = get_model_performance().drop(columns=["Version"])
         df = df.rename(columns={"F1-score": "F1", "PR-AUC (AP)": "PR-AUC"})
 
         higher_better = ["Accuracy", "Precision", "Recall", "F1", "ROC-AUC", "PR-AUC"]

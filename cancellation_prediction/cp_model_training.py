@@ -84,7 +84,7 @@ preprocessor = ColumnTransformer([
 ])
 
 # Full training pipeline
-lr_pipeline = Pipeline([("preprocessing", preprocessor),("model", LogisticRegression())])
+lr_pipeline = Pipeline([("preprocessing", preprocessor), ("model", LogisticRegression(max_iter=1000))])
 
 # Training Time
 start = time.perf_counter()

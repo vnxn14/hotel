@@ -107,7 +107,7 @@ print("\nSTEP 17B.7.2: RF Pipeline Created!")
 
 param_grid = {
     "classifier__n_estimators": [150, 200],
-    "classifier__max_depth": [16, 20, 24],
+    "classifier__max_depth": [20, 30, 40],
     "classifier__min_samples_split": [5, 10],
     "classifier__min_samples_leaf": [1, 2],
     "classifier__class_weight": ["balanced_subsample"]

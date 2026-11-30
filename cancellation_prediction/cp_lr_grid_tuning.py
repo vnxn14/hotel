@@ -258,7 +258,7 @@ print("Summary:", summary_path.name)
 
 print("\nSTEP 17A.7.6: LR Model Comparison")
 
-# Load previous tuned V2 results
+# Load previous tuned V1 results
 with open(
     results_folder / "lr_tuning_summary_v1.json",
     "r",
@@ -266,8 +266,10 @@ with open(
 ) as file:
     v1_summary = json.load(file)
 
-v2_results = v1_summary["validation_metrics"]
-v2_cv_f1 = float(v1_summary["best_cv_f1"])
+
+v1_results = v1_summary["validation_metrics"]
+v1_cv_f1 = float(v1_summary["best_cv_f1"])
+
 
 # Load true default baseline results
 default_df = pd.read_csv(

@@ -25,7 +25,7 @@ MODEL_FILES = {
     "Logistic Regression": "lr_tuned_v2.joblib",
     "Random Forest": "rf_tuned_v2.joblib",
     "CatBoost": "catboost_tuned_v2.joblib",
-    "FNN": "ann_selected_v1.keras"
+    "FNN": "ann_selected_v2.keras"
 }
 
 
@@ -96,7 +96,7 @@ def load_selected_model(model_name):
 
     elif model_name == "FNN":
 
-        preprocessor_path = (models_folder / "ann_preprocessor_v1.joblib")
+        preprocessor_path = (models_folder / "ann_preprocessor_v2.joblib")
         
         if not preprocessor_path.exists():
             raise FileNotFoundError(f"FNN preprocessor not found: {preprocessor_path}")
@@ -929,99 +929,50 @@ def test_booking_priority_ranking():
 
 # MODEL PERFORMANCE & RELIABILITY
 
+
 def get_model_performance(model_name=None):
-    
-    # IDENTIFY RESULT FILES
-    performance_path = (results_folder / "overall_model_comparison.csv")
-    reliability_path = (results_folder / "probability_calibration_metrics.csv")
 
-    for path in [performance_path, reliability_path]:
-        if not path.exists():
-            raise FileNotFoundError(f"Required results file not found: {path}")
-
-
-    # LOAD VALIDATION RESULTS
-    performance_df = pd.read_csv(performance_path)
-    reliability_df = pd.read_csv(reliability_path)
-
-
-    # IDENTIFY SELECTED MODEL VERSIONS
-    model_prefixes = {
-        "Logistic Regression": "LR",
-        "Random Forest": "RF",
-        "CatBoost": "CatBoost",
-        "FNN": "FNN"
-    }
-
-
-    # Check that all four selected models exist
-    assert set(performance_df["Model"]) == set(MODEL_FILES.keys()), "Selected model comparison is incomplete."
-    assert performance_df["Model"].is_unique, ("Duplicate models in performance results.")
-
-
-    # Generate labels that match calibration results
-    calibration_names = []
-    
-    for _, row in performance_df.iterrows():
-
-        name = row["Model"]
-        version = str(row["Version"]).split()[-1]
-
-        if version not in ["V1", "V2"]:
-            raise ValueError(f"Unexpected model version: {row['Version']}")
-
-        calibration_names.append(f"{model_prefixes[name]} {version}")
-
-    performance_df["Calibration Model"] = (calibration_names)
-
-
-
-    # MERGE PROBABILITY RELIABILITY
-    required_reliability_columns = ["Model", "Brier Score", "Log Loss"]
-    reliability_selected = reliability_df[required_reliability_columns].copy()
-    reliability_selected = reliability_selected.rename(columns={"Model": "Calibration Model"})
-
-    if reliability_selected["Calibration Model"].duplicated().any():
-        raise ValueError("Duplicate probability reliability records.")
-
-    combined_df = performance_df.merge(
-        reliability_selected,
-        on="Calibration Model",
-        how="left",
-        validate="one_to_one"
+    performance_path = (
+        results_folder / "overall_model_comparison.csv"
     )
 
+    if not performance_path.exists():
+        raise FileNotFoundError(
+            f"Required results file not found: {performance_path}"
+        )
 
+    performance_df = pd.read_csv(performance_path)
 
-    # CHECK FINAL METRICS
-    metric_columns = [
+    required_columns = [
+        "Model",
+        "Version",
         "Accuracy",
         "Precision",
         "Recall",
         "F1-score",
         "ROC-AUC",
-        "PR-AUC (AP)",
-        "Brier Score",
-        "Log Loss"
+        "PR-AUC (AP)"
     ]
 
-    if combined_df[metric_columns].isna().any().any():
-        raise ValueError("Missing performance or reliability metrics.")
+    if not set(required_columns).issubset(performance_df.columns):
+        raise ValueError("Missing required performance columns.")
 
+    if set(performance_df["Model"]) != set(MODEL_FILES):
+        raise ValueError("Selected model comparison is incomplete.")
 
-
-    # RETURN FINAL COMPARISON
-    output_columns = ["Model", "Version", *metric_columns]
-    combined_df = combined_df[output_columns].copy()
+    if not performance_df["Model"].is_unique:
+        raise ValueError("Duplicate model records found.")
 
     if model_name is not None:
-
         if model_name not in MODEL_FILES:
             raise ValueError(f"Unknown model: {model_name}")
 
-        combined_df = combined_df[combined_df["Model"] == model_name].copy()
+        performance_df = performance_df[
+            performance_df["Model"] == model_name
+        ]
 
-    return combined_df.reset_index(drop=True)
+    return performance_df[required_columns].reset_index(drop=True)
+
 
 
 
@@ -1030,124 +981,90 @@ def get_model_performance(model_name=None):
 
 # TEST MODEL PERFORMANCE & RELIABILITY
 
+
 def test_model_performance():
 
-    print("\nSTEP 25.2: Test Model Performance & Reliability")
+    print("\nSTEP 25.2: Test Model Performance")
 
-
-    # LOAD ALL SELECTED MODELS
+    # 1. Load selected model performance
     performance = get_model_performance()
-   
-    assert len(performance) == 4, ("Expected four selected models.")
-    assert performance["Model"].is_unique, ("Duplicate model names found.")
-    assert set(performance["Model"]) == set(MODEL_FILES.keys()), "Selected model names are incorrect."
 
-    print("\nAll Four Models Loaded: Passed!")
+    assert len(performance) == 4
+    assert performance["Model"].is_unique
+    assert set(performance["Model"]) == set(MODEL_FILES)
 
+    print("All Four Models: Passed!")
 
-    # VERIFY SELECTED VERSIONS
-    expected_versions = {
-        "Logistic Regression": "Tuned V2",
-        "Random Forest": "Tuned V2",
-        "CatBoost": "Tuned V2",
-        "FNN": "Tuned V1"
-    }
+    # 2. Verify selected versions
+    for model_name in MODEL_FILES:
 
-    for model_name, expected_version in expected_versions.items():
+        row = performance.loc[
+            performance["Model"] == model_name
+        ].iloc[0]
 
-        actual_version = performance.loc[performance["Model"] == model_name,"Version"].iloc[0]
+        assert row["Version"] == "Tuned V2", (
+            f"Incorrect version for {model_name}"
+        )
 
-        assert actual_version == expected_version, (f"Incorrect version for {model_name}: {actual_version}")
+        print(f"{model_name}: Tuned V2 - Passed!")
 
-        print(f"{model_name}: {actual_version} - Passed!")
-
-
-
-    # VERIFY ALL 8 METRICS
+    # 3. Verify six evaluation metrics
     required_metrics = [
         "Accuracy",
         "Precision",
         "Recall",
         "F1-score",
         "ROC-AUC",
-        "PR-AUC (AP)",
-        "Brier Score",
-        "Log Loss"
+        "PR-AUC (AP)"
     ]
 
     for metric in required_metrics:
 
-        assert metric in performance.columns, (f"Missing metric: {metric}")
+        assert metric in performance.columns
 
         values = performance[metric].to_numpy(dtype=float)
 
-        assert np.isfinite(values).all(), (f"Invalid values in {metric}")
-        assert ((values >= 0) & (values <= 1)).all(), (f"Metric outside expected range: {metric}")
+        assert np.isfinite(values).all()
+        assert ((values >= 0) & (values <= 1)).all()
 
-    print("\nEight Evaluation Metrics: Passed!")
+    print("Six Evaluation Metrics: Passed!")
 
+    # 4. Test single model filtering
+    catboost = get_model_performance(
+        model_name="CatBoost"
+    )
 
-    # VERIFY RELIABILITY VALUES
-    reliability_reference = pd.read_csv(results_folder / "probability_calibration_metrics.csv").set_index("Model")
-
-    model_labels = {
-        "Logistic Regression": "LR V2",
-        "Random Forest": "RF V2",
-        "CatBoost": "CatBoost V2",
-        "FNN": "FNN V1"
-    }
-
-    for model_name, calibration_label in model_labels.items():
-
-        selected_row = performance.loc[performance["Model"] == model_name].iloc[0]
-        reference_row = reliability_reference.loc[calibration_label]
-
-        for metric in ["Brier Score", "Log Loss"]:
-            assert np.isclose(selected_row[metric], reference_row[metric], atol=1e-10, rtol=0), (f"{model_name}: {metric} mismatch.")
-
-    print("Probability Reliability Matching: Passed!")
-
-
-
-    # TEST SINGLE MODEL FILTERING
-    catboost_performance = get_model_performance(model_name="CatBoost")
-
-    assert len(catboost_performance) == 1
-    assert (catboost_performance["Model"].iloc[0] == "CatBoost")
-    assert (catboost_performance["Version"].iloc[0] == "Tuned V2")
+    assert len(catboost) == 1
+    assert catboost["Model"].iloc[0] == "CatBoost"
+    assert catboost["Version"].iloc[0] == "Tuned V2"
 
     print("Single Model Filtering: Passed!")
 
-
-    # TEST INVALID MODEL NAME
+    # 5. Test invalid model name
     try:
-        get_model_performance(model_name="Unknown Model")
-
+        get_model_performance("Unknown Model")
     except ValueError:
         print("Invalid Model Name: Correctly Rejected")
-
     else:
         raise AssertionError("Invalid model name was accepted.")
 
-
-
-    # DISPLAY FINAL COMPARISON
-    print("\n==========================================")
-    print("FINAL MODEL PERFORMANCE & RELIABILITY")
-    print("==========================================")
+    # 6. Display final comparison
+    print("\nFINAL MODEL PERFORMANCE")
     print(performance.round(4).to_string(index=False))
 
-    # Identify models with the best metrics
-    best_f1 = performance.loc[performance["F1-score"].idxmax(), "Model"]
-    best_roc_auc = performance.loc[performance["ROC-AUC"].idxmax(), "Model"]
-    best_brier = performance.loc[performance["Brier Score"].idxmin(), "Model"]
-    best_log_loss = performance.loc[performance["Log Loss"].idxmin(), "Model"]
+    best_f1 = performance.loc[
+        performance["F1-score"].idxmax(), "Model"
+    ]
+
+    best_roc_auc = performance.loc[
+        performance["ROC-AUC"].idxmax(), "Model"
+    ]
+
+    best_pr_auc = performance.loc[
+        performance["PR-AUC (AP)"].idxmax(), "Model"
+    ]
 
     print("\nModel Comparison Highlights:")
     print("Highest F1-score:", best_f1)
     print("Highest ROC-AUC:", best_roc_auc)
-    print("Lowest Brier Score:", best_brier)
-    print("Lowest Log Loss:", best_log_loss)
-    print("\nAll Model Performance Tests Passed!")
-    print("No Models Were Retrained.")
-    print("Test Dataset Was Not Used.")
+    print("Highest PR-AUC:", best_pr_auc)

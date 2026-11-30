@@ -74,7 +74,7 @@ for model_name, filename in tuning_files.items():
 
 # Load selected FNN
 fnn_df = pd.read_csv(
-    results_folder / "ann_validation_results_v1.csv"
+    results_folder / "ann_validation_results_v2.csv"
 )
 
 assert len(fnn_df) == 1
@@ -83,7 +83,7 @@ fnn_validation = fnn_df.iloc[0]
 
 fnn_row = {
     "Model": "FNN",
-    "Version": "Tuned V1"
+    "Version": "Tuned V2"
 }
 
 for metric in metrics:
