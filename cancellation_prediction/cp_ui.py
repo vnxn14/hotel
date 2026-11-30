@@ -1,12 +1,13 @@
 
 
+
 import streamlit as st
 import pandas as pd
+import numpy as np
+import matplotlib.pyplot as plt
 from pathlib import Path
-from cp_functions import (calculate_revenue_at_risk, explain_prediction)
-from cp_functions import MODEL_FILES
-from cp_functions import rank_bookings
-from cp_functions import get_model_performance
+from sklearn.metrics import confusion_matrix, roc_curve, roc_auc_score, precision_recall_curve, average_precision_score
+from cp_functions import MODEL_FILES, predict_cancellation, calculate_revenue_at_risk, explain_prediction, rank_bookings, get_model_performance
 
 
 
@@ -32,13 +33,7 @@ st.divider()
 st.sidebar.header("⚙️ Model Settings")
 model_options = list(MODEL_FILES.keys())
 selected_model = st.sidebar.selectbox("Select Machine Learning Model", options=model_options, index=model_options.index("CatBoost"))
-st.sidebar.success(f"Selected Model: {selected_model}")
-st.sidebar.divider()
-st.sidebar.info(
-    "CatBoost Tuned V2 is the recommended "
-    "default model based on validation "
-    "performance and probability reliability."
-)
+
 
 
 # CREATE THREE DASHBOARD TABS
@@ -386,9 +381,6 @@ with tab1:
 with tab2:
 
     st.header("📋 Booking Priority Ranking")
-    st.write("Rank manually added hotel bookings based on their expected revenue at risk.")
-    st.info(f"Selected Model: {selected_model}")
-
 
     # GET SAVED BOOKINGS
     bookings = st.session_state.get("ranking_bookings", [])
@@ -528,148 +520,351 @@ with tab2:
 
 
 
+
 # TAB 3 - MODEL PERFORMANCE
 
 with tab3:
 
     st.header("📊 Model Performance & Reliability")
 
-    st.write(
-        "Compare the validation performance and "
-        "probability reliability of four machine "
-        "learning models."
-    )
-
-    st.info(
-        "All results are based on the validation "
-        "dataset. The final test dataset has "
-        "not been used."
-    )
-
-
-    # LOAD SAVED MODEL PERFORMANCE
     try:
-        performance_df = get_model_performance()
-
-
-        # DISPLAY MODEL COMPARISON
+        # MODEL PERFORMANCE TABLE
         st.subheader("Model Performance Comparison")
-        st.dataframe(performance_df.round(4), use_container_width=True,hide_index=True)
 
-        st.caption(
-            "Higher values are better for Accuracy, "
-            "Precision, Recall, F1-score, ROC-AUC "
-            "and PR-AUC. Lower values are better "
-            "for Brier Score and Log Loss."
+        df = get_model_performance().drop(columns=["Version", "Brier Score", "Log Loss"])
+        df = df.rename(columns={"F1-score": "F1", "PR-AUC (AP)": "PR-AUC"})
+
+        higher_better = ["Accuracy", "Precision", "Recall", "F1", "ROC-AUC", "PR-AUC"]
+
+        styled_table = (
+            df.style
+            .hide(axis="index")
+            .format(precision=4)
+            .highlight_max(subset=higher_better, color="#cce8d0")
+            .set_properties(**{"text-align": "center"})
+            .set_table_styles([
+                {
+                    "selector": "",
+                    "props": [
+                        ("width", "100%"),
+                        ("table-layout", "fixed"),
+                        ("border-collapse", "collapse"),
+                        ("font-size", "14px")
+                    ]
+                },
+                {
+                    "selector": "th.col0",
+                    "props": [("width", "20%")]
+                },
+                {
+                    "selector": "th",
+                    "props": [
+                        ("text-align", "center"),
+                        ("padding", "10px 12px"),
+                        ("white-space", "nowrap"),
+                        ("border", "1px solid #dddddd")
+                    ]
+                },
+                {
+                    "selector": "td",
+                    "props": [
+                        ("text-align", "center"),
+                        ("padding", "10px 12px"),
+                        ("border", "1px solid #dddddd")
+                    ]
+                }
+            ])
         )
 
-
-        # IDENTIFY BEST MODELS
-        best_f1 = performance_df.loc[performance_df["F1-score"].idxmax()]
-        best_auc = performance_df.loc[performance_df["ROC-AUC"].idxmax()]
-        best_brier = performance_df.loc[performance_df["Brier Score"].idxmin()]
-        best_log_loss = performance_df.loc[performance_df["Log Loss"].idxmin()]
-
+        st.markdown(styled_table.to_html(), unsafe_allow_html=True)
+        
+        
+        
+        # ROC AND PRECISION-RECALL CURVES
         st.divider()
-        st.subheader("Model Comparison Highlights")
+        st.subheader("ROC & Precision-Recall Curves")
+
+        @st.cache_data(show_spinner=False)
+        def get_curve_data():
+            validation_path = Path(__file__).resolve().parent.parent / "processed_data" / "cp_validation.csv"
+            validation_df = pd.read_csv(validation_path)
+
+            X = validation_df.drop(columns=["is_canceled"])
+            y = validation_df["is_canceled"].to_numpy()
+
+            probabilities = {}
+
+            for model in ["Logistic Regression", "Random Forest", "CatBoost", "FNN"]:
+                result = predict_cancellation(X, model_name=model)
+                probabilities[model] = result["Cancellation Probability"].to_numpy()
+
+            return y, probabilities
+
+        with st.spinner("Loading model curves..."):
+            y_true, model_probabilities = get_curve_data()
+
+        roc_fig, roc_ax = plt.subplots(figsize=(6, 4))
+        pr_fig, pr_ax = plt.subplots(figsize=(6, 4))
+
+        for model, probs in model_probabilities.items():
+            fpr, tpr, _ = roc_curve(y_true, probs)
+            roc_auc = roc_auc_score(y_true, probs)
+
+            precision, recall, _ = precision_recall_curve(y_true, probs)
+            ap = average_precision_score(y_true, probs)
+
+            roc_ax.plot(fpr, tpr, label=model)
+            pr_ax.plot(recall, precision, label=model)
+
+        # ROC curve
+        roc_ax.plot([0, 1], [0, 1], "k--", linewidth=1)
+        roc_ax.set_xlabel("False Positive Rate")
+        roc_ax.set_ylabel("True Positive Rate")
+        roc_ax.set_title("ROC Curve")
+        roc_ax.legend(fontsize=8)
+        roc_ax.grid(alpha=0.2)
+
+        # Precision-Recall curve
+        pr_ax.axhline(y_true.mean(), color="gray", linestyle="--", linewidth=1)
+        pr_ax.set_xlabel("Recall")
+        pr_ax.set_ylabel("Precision")
+        pr_ax.set_title("Precision-Recall Curve")
+        pr_ax.legend(fontsize=8)
+        pr_ax.grid(alpha=0.2)
 
         col1, col2 = st.columns(2)
 
         with col1:
-            st.metric("Highest F1-score", best_f1["Model"], help=f"F1-score: {best_f1['F1-score']:.4f}")
-            st.metric("Lowest Brier Score", best_brier["Model"], help=f"Brier Score: {best_brier['Brier Score']:.4f}")
+            st.pyplot(roc_fig, use_container_width=True)
 
         with col2:
-            st.metric("Highest ROC-AUC", best_auc["Model"], help=f"ROC-AUC: {best_auc['ROC-AUC']:.4f}")
-            st.metric("Lowest Log Loss", best_log_loss["Model"], help=f"Log Loss: {best_log_loss['Log Loss']:.4f}")
+            st.pyplot(pr_fig, use_container_width=True)
 
+        plt.close(roc_fig)
+        plt.close(pr_fig)
 
-        # SELECTED MODEL DETAILS
+        
+        
+        
+        # DEFAULT VS TUNED COMPARISON
         st.divider()
-        st.subheader("Selected Model Performance")
-        selected_performance = get_model_performance(model_name=selected_model)
-        st.write(f"**Currently Selected Model:** {selected_model}")
-        st.dataframe(selected_performance.round(4),use_container_width=True,hide_index=True)
+        st.subheader("Default vs Tuned Model Performance")
 
+        comparison_path = Path(__file__).resolve().parent / "results" / "default_vs_tuned_comparison.csv"
+        comparison_df = pd.read_csv(comparison_path)
 
+        models = ["Logistic Regression", "Random Forest", "CatBoost", "FNN"]
+        metrics = ["Accuracy", "Precision", "Recall", "F1-score", "ROC-AUC", "PR-AUC (AP)"]
 
-        # INTERPRETATION
+        col1, col2 = st.columns(2)
+
+        for i, model in enumerate(models):
+            with [col1, col2][i % 2]:
+
+                st.markdown(f"**{model}**")
+
+                model_df = comparison_df[comparison_df["Model"] == model]
+                table = model_df.set_index("Metric").loc[
+                    metrics, ["Default", "Tuned / Selected"]
+                ].T
+
+                table.index = ["Default", "Tuned"]
+                table.columns = ["Accuracy", "Precision", "Recall", "F1", "ROC-AUC", "PR-AUC"]
+
+                styled = (
+                    table.style
+                    .format("{:.4f}")
+                    .highlight_max(axis=0, color="#cce8d0")
+                    .set_properties(**{"text-align": "center"})
+                    .set_table_styles([
+                        {
+                            "selector": "",
+                            "props": [
+                                ("width", "100%"),
+                                ("table-layout", "fixed"),
+                                ("border-collapse", "collapse"),
+                                ("font-size", "13px")
+                            ]
+                        },
+                        {
+                            "selector": "th, td",
+                            "props": [
+                                ("text-align", "center"),
+                                ("padding", "8px 6px"),
+                                ("border", "1px solid #dddddd"),
+                                ("white-space", "nowrap")
+                            ]
+                        }
+                    ])
+                )
+
+                st.markdown(styled.to_html(), unsafe_allow_html=True)
+        
+        
+        
+        
+        
+        
+        # CONFUSION MATRICES
         st.divider()
-        st.subheader("Model Selection Interpretation")
+        st.subheader("Confusion Matrices")
 
-        st.success(
-            "CatBoost Tuned V2 is recommended "
-            "for the cancellation risk dashboard "
-            "because it achieved the best "
-            "ROC-AUC, PR-AUC, Brier Score, "
-            "and Log Loss on validation data."
-        )
+        @st.cache_data(show_spinner=False)
+        def get_confusion_matrix(model_name):
+            validation_path = Path(__file__).resolve().parent.parent / "processed_data" / "cp_validation.csv"
+            validation_df = pd.read_csv(validation_path)
 
-        st.info(
-            "Random Forest Tuned V2 achieved "
-            "the highest F1-score and Recall, "
-            "making it a useful alternative "
-            "when detecting more cancellations "
-            "is the main priority."
-        )
+            predictions = predict_cancellation(
+                validation_df.drop(columns=["is_canceled"]),
+                model_name=model_name
+            )
 
-        st.caption(
-            "These comparisons are based on "
-            "validation results. They do not "
-            "guarantee performance on new "
-            "hotel booking data."
-        )
+            return confusion_matrix(
+                validation_df["is_canceled"],
+                predictions["Predicted Cancellation"],
+                labels=[0, 1]
+            )
 
+        models = ["Logistic Regression", "Random Forest", "CatBoost", "FNN"]
+        row1 = st.columns(2)
+        row2 = st.columns(2)
 
+        for column, model in zip(row1 + row2, models):
+            with column:
 
-        # PROBABILITY CALIBRATION CURVES
+                st.markdown(f"**{model}**")
+
+                with st.spinner(f"Loading {model}..."):
+                    cm = get_confusion_matrix(model)
+
+                # Original order: [[TN, FP], [FN, TP]]
+                tn, fp, fn, tp = cm.ravel()
+
+                # Positive first, Negative second
+                cm_df = pd.DataFrame(
+                    [
+                        [f"{tp:,}", f"{fn:,}"],
+                        [f"{fp:,}", f"{tn:,}"]
+                    ],
+                    index=["Actual Yes", "Actual No"],
+                    columns=["Predicted Yes", "Predicted No"]
+                )
+
+                styled_cm = (
+                    cm_df.style
+                    .set_table_styles([
+                        {
+                            "selector": "",
+                            "props": [
+                                ("width", "100%"),
+                                ("table-layout", "fixed"),
+                                ("border-collapse", "collapse"),
+                                ("font-size", "14px")
+                            ]
+                        },
+                        {
+                            "selector": "th, td",
+                            "props": [
+                                ("text-align", "center !important"),
+                                ("vertical-align", "middle"),
+                                ("padding", "12px 8px"),
+                                ("border", "1px solid #dddddd")
+                            ]
+                        },
+                        {
+                            "selector": "td.row0.col0, td.row1.col1",
+                            "props": [
+                                ("background-color", "#cfe4f8"),
+                                ("color", "#173d58")
+                            ]
+                        },
+                        {
+                            "selector": "td.row0.col1, td.row1.col0",
+                            "props": [
+                                ("background-color", "#f8d6d6"),
+                                ("color", "#702626")
+                            ]
+                        }
+                    ])
+                )
+
+                st.markdown(
+                    styled_cm.to_html(),
+                    unsafe_allow_html=True
+                )
+        
+        
+        
+        # GLOBAL FEATURE IMPORTANCE
         st.divider()
-        st.subheader("Probability Calibration Curves")
+        st.subheader("Global Feature Importance")
+        st.caption("Permutation Feature Importance | Validation Dataset")
 
-        st.write(
-            "Calibration curves show how closely "
-            "predicted cancellation probabilities "
-            "match actual cancellation frequencies "
-            "on the validation dataset."
-        )
+        @st.cache_data(show_spinner=False)
+        def get_global_importance(model_name):
 
-        # Locate the previously generated chart
-        calibration_path = (Path(__file__).resolve().parent / "results" / "probability_calibration_curves.png")
+            # Use the same 600 validation bookings for all models
+            validation_path = Path(__file__).resolve().parent.parent / "processed_data" / "cp_validation.csv"
+            df = pd.read_csv(validation_path).sample(n=2000, random_state=42)
 
-        if calibration_path.exists():
-            st.image(str(calibration_path), caption=("Probability Calibration Curves - Validation Dataset"),use_container_width=True)
+            X = df.drop(columns=["is_canceled"])
+            y = df["is_canceled"]
 
-        else:
-            st.warning("Calibration curve image was not found in the results folder.")
+            # Original model performance
+            original_prob = predict_cancellation(X, model_name)["Cancellation Probability"]
+            baseline_auc = roc_auc_score(y, original_prob)
 
+            rng = np.random.default_rng(42)
+            importance = []
 
-        # CALIBRATION INTERPRETATION
-        st.markdown("#### How to Interpret the Curves")
+            # Shuffle each feature and measure performance drop
+            for feature in X.columns:
+                auc_drops = []
 
-        st.info(
-            "The diagonal reference line represents "
-            "perfect calibration. Curves closer to "
-            "this line indicate better agreement "
-            "between predicted probabilities and "
-            "observed cancellation frequencies."
-        )
+                for _ in range(2):
+                    X_shuffled = X.copy()
+                    X_shuffled[feature] = rng.permutation(X[feature].to_numpy())
 
-        st.success(
-            "CatBoost Tuned V2 achieved the lowest "
-            "Brier Score (0.1220) and Log Loss "
-            "(0.3664) among the evaluated tuned "
-            "models on the validation dataset."
-        )
+                    shuffled_prob = predict_cancellation(
+                        X_shuffled, model_name
+                    )["Cancellation Probability"]
 
-        st.caption(
-            "The chart includes tuned model versions "
-            "V1 and V2 for comparison. "
-            "The selected dashboard versions are "
-            "Logistic Regression V2, "
-            "Random Forest V2, "
-            "CatBoost V2, and FNN V1."
-        )
+                    auc_drops.append(
+                        baseline_auc - roc_auc_score(y, shuffled_prob)
+                    )
 
+                importance.append({
+                    "Feature": feature,
+                    "Importance": np.mean(auc_drops)
+                })
+
+            return pd.DataFrame(importance).nlargest(10, "Importance")
+
+        # Display four models in a 2x2 layout
+        models = ["Logistic Regression", "Random Forest", "CatBoost", "FNN"]
+        row1 = st.columns(2)
+        row2 = st.columns(2)
+
+        for column, model in zip(row1 + row2, models):
+            with column:
+                st.markdown(f"**{model}**")
+
+                with st.spinner(f"Calculating {model} importance..."):
+                    importance_df = get_global_importance(model)
+
+                st.bar_chart(
+                    importance_df.set_index("Feature")["Importance"],
+                    horizontal=True,
+                    height=350
+                )
+                
+                
+        
+        
+
+        
+        
+        
 
     except (FileNotFoundError, ValueError, KeyError, AssertionError) as error:
         st.error(f"Unable to load model performance: {error}")
