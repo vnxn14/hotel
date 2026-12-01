@@ -47,8 +47,6 @@ tab1, tab2, tab3 = st.tabs([
 with tab1:
 
     st.header("🎯 Cancellation Risk Prediction")
-    st.write("Enter hotel booking information to predict the cancellation probability and revenue at risk.")
-
     
     # MODEL SELECTION PANEL
     st.markdown("""
@@ -822,57 +820,111 @@ with tab1:
                 "cancellation risk."
             )
 
-            # SHAP currently supports CatBoost only
-            if selected_model == "CatBoost":
+            # SHAP supports CatBoost and Logistic Regression
+            if selected_model in ["CatBoost", "Logistic Regression", "Random Forest", "FNN"]:
 
                 try:
                     with st.spinner("Calculating SHAP explanation..."):
-                        explanation = explain_prediction(booking_data=booking_inputs, model_name="CatBoost", top_n=10)
-
+                        explanation = explain_prediction(
+                            booking_data=booking_inputs,
+                            model_name=selected_model,
+                            top_n=10
+                        )
+                    
                     shap_df = explanation["SHAP Explanation"].copy()
 
 
                     # DISPLAY SHAP EXPLANATION TABLE
                     st.markdown("**Top 10 Features Affecting This Booking**")
-                    display_df = shap_df[["Feature", "Feature Value", "SHAP Value", "Impact Direction"]].copy()
-                    display_df["SHAP Value"] = (display_df["SHAP Value"].round(4))
-                    st.dataframe(display_df, use_container_width=True, hide_index=True)
+
+                    display_df = shap_df[
+                        ["Feature", "Feature Value", "SHAP Value", "Impact Direction"]
+                    ].copy()
+
+                    # USER-FRIENDLY FEATURE NAMES
+                    display_df["Feature"] = (
+                        display_df["Feature"]
+                        .str.replace("_", " ", regex=False)
+                        .str.title()
+                    )
+
+                    # SIMPLIFY CANCELLATION RISK DIRECTION
+                    display_df["Impact Direction"] = (
+                        display_df["Impact Direction"].replace({
+                            "Increases Cancellation Risk": "Increase",
+                            "Decreases Cancellation Risk": "Decrease",
+                            "No Impact": "No Change"
+                        })
+                    )
+
+                    display_df = display_df.rename(
+                        columns={"Impact Direction": "Cancellation Risk"}
+                    )
+
+                    # CENTER ALIGN TABLE
+                    styled_table = (
+                        display_df.style
+                        .hide(axis="index")
+                        .format({"SHAP Value": "{:.4f}"})
+                        .set_properties(**{"text-align": "center"})
+                        .set_table_styles([
+                            {
+                                "selector": "th",
+                                "props": [
+                                    ("text-align", "center"),
+                                    ("padding", "10px"),
+                                    ("border", "1px solid #dddddd")
+                                ]
+                            },
+                            {
+                                "selector": "td",
+                                "props": [
+                                    ("text-align", "center"),
+                                    ("padding", "8px"),
+                                    ("border", "1px solid #dddddd")
+                                ]
+                            },
+                            {
+                                "selector": "",
+                                "props": [
+                                    ("width", "100%"),
+                                    ("border-collapse", "collapse")
+                                ]
+                            }
+                        ])
+                    )
+
+                    st.markdown(
+                        styled_table.to_html(),
+                        unsafe_allow_html=True
+                    )
+                    
+                    
+                    
 
 
                     # DISPLAY SHAP BAR CHART
                     st.markdown("**Feature Contributions**")
+
                     chart_df = shap_df[["Feature", "SHAP Value"]].copy()
+
+                    chart_df["Feature"] = (
+                        chart_df["Feature"]
+                        .str.replace("_", " ", regex=False)
+                        .str.title()
+                    )
+
                     chart_df = chart_df.set_index("Feature")
-                    st.bar_chart(chart_df)
 
-
-                    # EXPLAIN SHAP DIRECTIONS
-                    st.info(
-                        "Positive SHAP Value: Increases "
-                        "predicted cancellation risk.\n\n"
-                        "Negative SHAP Value: Decreases "
-                        "predicted cancellation risk."
+                    st.bar_chart(
+                        chart_df,
+                        horizontal=True,
+                        height=400
                     )
 
-                    st.caption(
-                        "SHAP values are expressed in "
-                        "model raw-score (log-odds) units, "
-                        "not percentage points. "
-                        "They explain model predictions, "
-                        "not causal relationships."
-                    )
 
                 except Exception as error:
                     st.warning(f"Prediction completed, but SHAP explanation could not be displayed: {error}")
-
-            else:
-                st.info(
-                    "SHAP Local Explanation is currently "
-                    "available for CatBoost only. "
-                    "You can still use this model for "
-                    "cancellation prediction and "
-                    "revenue at risk estimation."
-                )
 
         except (ValueError, TypeError, KeyError) as error:
             st.error(f"Prediction failed: {error}")
@@ -1381,10 +1433,5 @@ with tab3:
                 
         
         
-
-        
-        
-        
-
     except (FileNotFoundError, ValueError, KeyError, AssertionError) as error:
         st.error(f"Unable to load model performance: {error}")

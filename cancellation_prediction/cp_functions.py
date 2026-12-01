@@ -3,10 +3,12 @@ import numpy as np
 import pandas as pd
 import joblib
 import tensorflow as tf
+import shap
 from catboost import Pool
 from pathlib import Path
 from functools import lru_cache
 from scipy.special import expit
+from sklearn.preprocessing import OrdinalEncoder
 
 
 # ==========================================
@@ -325,28 +327,834 @@ def test_risk_level_classification():
 
 
 
+# ==========================================
+# LOGISTIC REGRESSION SHAP EXPLANATION
+# ==========================================
+
+@lru_cache(maxsize=1)
+def load_logistic_shap():
+
+    loaded = load_selected_model("Logistic Regression")
+    pipeline = loaded["model"]
+
+    preprocessor = pipeline.named_steps["preprocessor"]
+    classifier = pipeline.named_steps["classifier"]
+    required_features = list(pipeline.feature_names_in_)
+
+    # Use training data as SHAP background
+    train_path = project_root / "processed_data" / "cp_train.csv"
+
+    train_df = pd.read_csv(
+        train_path,
+        usecols=required_features
+    )
+
+    background = train_df.sample(
+        n=min(100, len(train_df)),
+        random_state=42
+    )
+
+    background = background.loc[:, required_features]
+
+    # Apply saved preprocessing
+    background_processed = np.asarray(
+        preprocessor.transform(background),
+        dtype=float
+    )
+
+    # Create SHAP LinearExplainer
+    explainer = shap.LinearExplainer(
+        classifier,
+        background_processed
+    )
+
+    # Map encoded columns to original features
+    original_features = []
+
+    for name, transformer, columns in preprocessor.transformers_:
+
+        if name == "num":
+            original_features.extend(list(columns))
+
+        elif name == "cat":
+            encoder = transformer.named_steps["encoder"]
+
+            for feature, categories in zip(
+                columns, encoder.categories_
+            ):
+                original_features.extend(
+                    [feature] * len(categories)
+                )
+
+    if len(original_features) != background_processed.shape[1]:
+        raise ValueError("SHAP feature mapping mismatch.")
+
+    return pipeline, preprocessor, explainer, required_features, original_features
+
+
+def explain_logistic_regression(X, top_n=10):
+
+    (
+        pipeline,
+        preprocessor,
+        explainer,
+        required_features,
+        original_features
+    ) = load_logistic_shap()
+
+    # Prepare one booking
+    X = X.loc[:, required_features].copy()
+
+    X_processed = np.asarray(
+        preprocessor.transform(X),
+        dtype=float
+    )
+
+    # Calculate SHAP values
+    shap_values = np.asarray(
+        explainer.shap_values(X_processed),
+        dtype=float
+    ).reshape(-1)
+
+    expected_value = float(
+        np.asarray(explainer.expected_value).reshape(-1)[0]
+    )
+
+    # Combine One-Hot Encoded SHAP values
+    grouped_shap = {
+        feature: 0.0
+        for feature in required_features
+    }
+
+    for feature, value in zip(original_features, shap_values):
+        grouped_shap[feature] += float(value)
+
+    # Get actual prediction
+    probability = float(
+        pipeline.predict_proba(X)[0, 1]
+    )
+
+    # Verify SHAP reconstruction
+    reconstructed_probability = float(
+        expit(expected_value + shap_values.sum())
+    )
+
+    if not np.isclose(
+        probability,
+        reconstructed_probability,
+        atol=1e-6,
+        rtol=0
+    ):
+        raise ValueError("Logistic Regression SHAP reconstruction failed.")
+
+    # Create explanation table
+    explanation_df = pd.DataFrame({
+        "Feature": required_features,
+        "Feature Value": [
+            str(X.iloc[0][feature])
+            for feature in required_features
+        ],
+        "SHAP Value": [
+            grouped_shap[feature]
+            for feature in required_features
+        ]
+    })
+
+    explanation_df["Absolute Impact"] = (
+        explanation_df["SHAP Value"].abs()
+    )
+
+    explanation_df["Impact Direction"] = np.where(
+        explanation_df["SHAP Value"] > 0,
+        "Increases Cancellation Risk",
+        np.where(
+            explanation_df["SHAP Value"] < 0,
+            "Decreases Cancellation Risk",
+            "No Impact"
+        )
+    )
+
+    explanation_df = (
+        explanation_df
+        .sort_values("Absolute Impact", ascending=False)
+        .head(top_n)
+        .reset_index(drop=True)
+    )
+
+    return {
+        "Model": "Logistic Regression",
+        "Cancellation Probability": probability,
+        "Expected Value": expected_value,
+        "SHAP Explanation": explanation_df
+    }
+    
+    
+    
+# ==========================================
+# RANDOM FOREST SHAP EXPLANATION
+# ==========================================
+
+@lru_cache(maxsize=1)
+def load_random_forest_shap():
+
+    loaded = load_selected_model("Random Forest")
+    pipeline = loaded["model"]
+
+    preprocessor = pipeline.named_steps["preprocessor"]
+    classifier = pipeline.named_steps["classifier"]
+
+    required_features = list(pipeline.feature_names_in_)
+
+    # Create Tree SHAP Explainer
+    explainer = shap.TreeExplainer(
+        classifier,
+        feature_perturbation="tree_path_dependent",
+        model_output="raw"
+    )
+
+    # Map encoded features to original features
+    original_features = []
+
+    for name, transformer, columns in preprocessor.transformers_:
+
+        if name == "num":
+            original_features.extend(list(columns))
+
+        elif name == "cat":
+            encoder = transformer.named_steps["encoder"]
+
+            for feature, categories in zip(
+                columns,
+                encoder.categories_
+            ):
+                original_features.extend(
+                    [feature] * len(categories)
+                )
+
+    return (
+        pipeline,
+        preprocessor,
+        explainer,
+        required_features,
+        original_features
+    )
+
+
+def explain_random_forest(X, top_n=10):
+
+    (
+        pipeline,
+        preprocessor,
+        explainer,
+        required_features,
+        original_features
+    ) = load_random_forest_shap()
+
+    # Prepare one booking
+    X = X.loc[:, required_features].copy()
+
+    X_processed = preprocessor.transform(X)
+
+    if hasattr(X_processed, "toarray"):
+        X_processed = X_processed.toarray()
+
+    X_processed = np.asarray(X_processed, dtype=float)
+
+    # Validate feature mapping
+    if len(original_features) != X_processed.shape[1]:
+        raise ValueError("Random Forest SHAP feature mapping mismatch.")
+
+    # Calculate Tree SHAP values
+    shap_values = np.asarray(
+        explainer.shap_values(X_processed),
+        dtype=float
+    )
+
+    # Select Class 1: Cancellation
+    classifier = pipeline.named_steps["classifier"]
+    class_index = list(classifier.classes_).index(1)
+
+    if shap_values.ndim != 3:
+        raise ValueError("Unexpected Random Forest SHAP output shape.")
+
+    feature_shap_values = shap_values[0, :, class_index]
+
+    expected_value = float(
+        np.asarray(explainer.expected_value)[class_index]
+    )
+
+    # Combine One-Hot Encoded SHAP values
+    grouped_shap = {
+        feature: 0.0
+        for feature in required_features
+    }
+
+    for feature, value in zip(
+        original_features,
+        feature_shap_values
+    ):
+        grouped_shap[feature] += float(value)
+
+    # Get actual cancellation probability
+    probability = float(
+        pipeline.predict_proba(X)[0, class_index]
+    )
+
+    # Verify SHAP reconstruction
+    reconstructed_probability = float(
+        expected_value + feature_shap_values.sum()
+    )
+
+    if not np.isclose(
+        probability,
+        reconstructed_probability,
+        atol=1e-5,
+        rtol=0
+    ):
+        raise ValueError(
+            "Random Forest SHAP reconstruction failed."
+        )
+
+    # Create explanation table
+    explanation_df = pd.DataFrame({
+        "Feature": required_features,
+        "Feature Value": [
+            str(X.iloc[0][feature])
+            for feature in required_features
+        ],
+        "SHAP Value": [
+            grouped_shap[feature]
+            for feature in required_features
+        ]
+    })
+
+    explanation_df["Absolute Impact"] = (
+        explanation_df["SHAP Value"].abs()
+    )
+
+    explanation_df["Impact Direction"] = np.where(
+        explanation_df["SHAP Value"] > 0,
+        "Increases Cancellation Risk",
+        np.where(
+            explanation_df["SHAP Value"] < 0,
+            "Decreases Cancellation Risk",
+            "No Impact"
+        )
+    )
+
+    explanation_df = (
+        explanation_df
+        .sort_values("Absolute Impact", ascending=False)
+        .head(top_n)
+        .reset_index(drop=True)
+    )
+
+    return {
+        "Model": "Random Forest",
+        "Cancellation Probability": probability,
+        "Expected Value": expected_value,
+        "SHAP Explanation": explanation_df
+    }
+    
+    
+# ==========================================
+# FNN SHAP EXPLANATION
+# ==========================================
+
+@lru_cache(maxsize=1)
+def load_fnn_shap():
+
+    loaded = load_selected_model("FNN")
+    preprocessor = loaded["preprocessor"]
+    required_features = list(preprocessor.feature_names_in_)
+
+    # Load training data for SHAP background
+    train_path = project_root / "processed_data" / "cp_train.csv"
+
+    train_df = pd.read_csv(
+        train_path,
+        usecols=required_features
+    )
+
+    if train_df.empty:
+        raise ValueError("FNN SHAP background data is empty.")
+
+    train_df = train_df.loc[:, required_features]
+
+    categorical_features = train_df.select_dtypes(
+        exclude="number"
+    ).columns.tolist()
+
+    numeric_features = [
+        feature for feature in required_features
+        if feature not in categorical_features
+    ]
+
+    # Temporary encoding for Kernel SHAP
+    encoder = OrdinalEncoder(
+        handle_unknown="use_encoded_value",
+        unknown_value=-1
+    )
+
+    if categorical_features:
+        encoder.fit(
+            train_df[categorical_features]
+            .fillna("Unknown")
+            .astype(str)
+        )
+
+    numeric_medians = {
+        feature: pd.to_numeric(
+            train_df[feature],
+            errors="coerce"
+        ).median()
+        for feature in numeric_features
+    }
+
+    def encode_features(X):
+
+        encoded = X.loc[:, required_features].copy()
+
+        for feature in numeric_features:
+            encoded[feature] = (
+                pd.to_numeric(encoded[feature], errors="coerce")
+                .fillna(numeric_medians[feature])
+                .fillna(0.0)
+            )
+
+        if categorical_features:
+            encoded[categorical_features] = encoder.transform(
+                encoded[categorical_features]
+                .fillna("Unknown")
+                .astype(str)
+            )
+
+        return encoded.to_numpy(dtype=float)
+
+    # Decode categorical features before FNN prediction
+    def predict_fnn_probability(encoded_values):
+
+        values = np.asarray(
+            encoded_values,
+            dtype=float
+        ).reshape(-1, len(required_features))
+
+        X = pd.DataFrame(
+            values,
+            columns=required_features
+        )
+
+        if categorical_features:
+            category_codes = np.rint(
+                X[categorical_features].to_numpy()
+            )
+
+            decoded = encoder.inverse_transform(
+                category_codes
+            )
+
+            X[categorical_features] = pd.DataFrame(
+                decoded,
+                columns=categorical_features,
+                index=X.index
+            )
+
+        return predict_cancellation(
+            booking_data=X,
+            model_name="FNN"
+        )["Cancellation Probability"].to_numpy(dtype=float)
+
+    # Use a small, reproducible background sample
+    background = train_df.sample(
+        n=min(12, len(train_df)),
+        random_state=42
+    )
+
+    background_encoded = encode_features(background)
+
+    explainer = shap.KernelExplainer(
+        predict_fnn_probability,
+        background_encoded,
+        link="identity"
+    )
+
+    return (
+        explainer,
+        encode_features,
+        predict_fnn_probability,
+        required_features
+    )
+
+
+def explain_fnn(X, top_n=10):
+
+    (
+        explainer,
+        encode_features,
+        predict_fnn_probability,
+        required_features
+    ) = load_fnn_shap()
+
+    X = X.loc[:, required_features].copy()
+
+    X_encoded = encode_features(X)
+
+    # Verify temporary encoding preserves the prediction
+    probability = float(
+        predict_cancellation(
+            booking_data=X,
+            model_name="FNN"
+        )["Cancellation Probability"].iloc[0]
+    )
+
+    encoded_probability = float(
+        predict_fnn_probability(X_encoded)[0]
+    )
+
+    if not np.isclose(
+        probability,
+        encoded_probability,
+        atol=1e-6,
+        rtol=0
+    ):
+        raise ValueError("FNN SHAP input encoding mismatch.")
+
+    # Calculate SHAP for 29 original features
+    shap_values = np.asarray(
+        explainer.shap_values(
+            X_encoded,
+            nsamples=256,
+            l1_reg="num_features(29)",
+            silent=True
+        ),
+        dtype=float
+    ).reshape(-1)
+
+    if len(shap_values) != len(required_features):
+        raise ValueError("FNN SHAP feature count mismatch.")
+
+    expected_value = float(
+        np.asarray(explainer.expected_value).reshape(-1)[0]
+    )
+
+    # SHAP values are in probability units
+    reconstructed_probability = float(
+        expected_value + shap_values.sum()
+    )
+
+    if not np.isclose(
+        probability,
+        reconstructed_probability,
+        atol=1e-4,
+        rtol=0
+    ):
+        raise ValueError("FNN SHAP reconstruction failed.")
+
+    # Generate explanation table
+    explanation_df = pd.DataFrame({
+        "Feature": required_features,
+        "Feature Value": [
+            str(X.iloc[0][feature])
+            for feature in required_features
+        ],
+        "SHAP Value": shap_values
+    })
+
+    explanation_df["Absolute Impact"] = (
+        explanation_df["SHAP Value"].abs()
+    )
+
+    explanation_df["Impact Direction"] = np.where(
+        explanation_df["SHAP Value"] > 0,
+        "Increases Cancellation Risk",
+        np.where(
+            explanation_df["SHAP Value"] < 0,
+            "Decreases Cancellation Risk",
+            "No Impact"
+        )
+    )
+
+    explanation_df = (
+        explanation_df
+        .sort_values("Absolute Impact", ascending=False)
+        .head(top_n)
+        .reset_index(drop=True)
+    )
+
+    return {
+        "Model": "FNN",
+        "Cancellation Probability": probability,
+        "Expected Value": expected_value,
+        "SHAP Explanation": explanation_df
+    }
+
+
+
+
+
+# ==========================================
+# FNN SHAP EXPLANATION
+# ==========================================
+
+@lru_cache(maxsize=1)
+def load_fnn_shap():
+
+    loaded = load_selected_model("FNN")
+    preprocessor = loaded["preprocessor"]
+    required_features = list(preprocessor.feature_names_in_)
+
+    # Load training data for SHAP background
+    train_path = project_root / "processed_data" / "cp_train.csv"
+
+    train_df = pd.read_csv(
+        train_path,
+        usecols=required_features
+    )
+
+    if train_df.empty:
+        raise ValueError("FNN SHAP background data is empty.")
+
+    train_df = train_df.loc[:, required_features]
+
+    categorical_features = train_df.select_dtypes(
+        exclude="number"
+    ).columns.tolist()
+
+    numeric_features = [
+        feature for feature in required_features
+        if feature not in categorical_features
+    ]
+
+    # Temporary encoding for Kernel SHAP
+    encoder = OrdinalEncoder(
+        handle_unknown="use_encoded_value",
+        unknown_value=-1
+    )
+
+    if categorical_features:
+        encoder.fit(
+            train_df[categorical_features]
+            .fillna("Unknown")
+            .astype(str)
+        )
+
+    numeric_medians = {
+        feature: pd.to_numeric(
+            train_df[feature],
+            errors="coerce"
+        ).median()
+        for feature in numeric_features
+    }
+
+    def encode_features(X):
+
+        encoded = X.loc[:, required_features].copy()
+
+        for feature in numeric_features:
+            encoded[feature] = (
+                pd.to_numeric(encoded[feature], errors="coerce")
+                .fillna(numeric_medians[feature])
+                .fillna(0.0)
+            )
+
+        if categorical_features:
+            encoded[categorical_features] = encoder.transform(
+                encoded[categorical_features]
+                .fillna("Unknown")
+                .astype(str)
+            )
+
+        return encoded.to_numpy(dtype=float)
+
+    # Decode categorical features before FNN prediction
+    def predict_fnn_probability(encoded_values):
+
+        values = np.asarray(
+            encoded_values,
+            dtype=float
+        ).reshape(-1, len(required_features))
+
+        X = pd.DataFrame(
+            values,
+            columns=required_features
+        )
+
+        if categorical_features:
+            category_codes = np.rint(
+                X[categorical_features].to_numpy()
+            )
+
+            decoded = encoder.inverse_transform(
+                category_codes
+            )
+
+            X[categorical_features] = pd.DataFrame(
+                decoded,
+                columns=categorical_features,
+                index=X.index
+            )
+
+        return predict_cancellation(
+            booking_data=X,
+            model_name="FNN"
+        )["Cancellation Probability"].to_numpy(dtype=float)
+
+    # Use a small, reproducible background sample
+    background = train_df.sample(
+        n=min(12, len(train_df)),
+        random_state=42
+    )
+
+    background_encoded = encode_features(background)
+
+    explainer = shap.KernelExplainer(
+        predict_fnn_probability,
+        background_encoded,
+        link="identity"
+    )
+
+    return (
+        explainer,
+        encode_features,
+        predict_fnn_probability,
+        required_features
+    )
+
+
+def explain_fnn(X, top_n=10):
+
+    (
+        explainer,
+        encode_features,
+        predict_fnn_probability,
+        required_features
+    ) = load_fnn_shap()
+
+    X = X.loc[:, required_features].copy()
+
+    X_encoded = encode_features(X)
+
+    # Verify temporary encoding preserves the prediction
+    probability = float(
+        predict_cancellation(
+            booking_data=X,
+            model_name="FNN"
+        )["Cancellation Probability"].iloc[0]
+    )
+
+    encoded_probability = float(
+        predict_fnn_probability(X_encoded)[0]
+    )
+
+    if not np.isclose(
+        probability,
+        encoded_probability,
+        atol=1e-6,
+        rtol=0
+    ):
+        raise ValueError("FNN SHAP input encoding mismatch.")
+
+    # Calculate SHAP for 29 original features
+    shap_values = np.asarray(
+        explainer.shap_values(
+            X_encoded,
+            nsamples=256,
+            l1_reg="num_features(29)",
+            silent=True
+        ),
+        dtype=float
+    ).reshape(-1)
+
+    if len(shap_values) != len(required_features):
+        raise ValueError("FNN SHAP feature count mismatch.")
+
+    expected_value = float(
+        np.asarray(explainer.expected_value).reshape(-1)[0]
+    )
+
+    # SHAP values are in probability units
+    reconstructed_probability = float(
+        expected_value + shap_values.sum()
+    )
+
+    if not np.isclose(
+        probability,
+        reconstructed_probability,
+        atol=1e-4,
+        rtol=0
+    ):
+        raise ValueError("FNN SHAP reconstruction failed.")
+
+    # Generate explanation table
+    explanation_df = pd.DataFrame({
+        "Feature": required_features,
+        "Feature Value": [
+            str(X.iloc[0][feature])
+            for feature in required_features
+        ],
+        "SHAP Value": shap_values
+    })
+
+    explanation_df["Absolute Impact"] = (
+        explanation_df["SHAP Value"].abs()
+    )
+
+    explanation_df["Impact Direction"] = np.where(
+        explanation_df["SHAP Value"] > 0,
+        "Increases Cancellation Risk",
+        np.where(
+            explanation_df["SHAP Value"] < 0,
+            "Decreases Cancellation Risk",
+            "No Impact"
+        )
+    )
+
+    explanation_df = (
+        explanation_df
+        .sort_values("Absolute Impact", ascending=False)
+        .head(top_n)
+        .reset_index(drop=True)
+    )
+
+    return {
+        "Model": "FNN",
+        "Cancellation Probability": probability,
+        "Expected Value": expected_value,
+        "SHAP Explanation": explanation_df
+    }
+
+
+
+
 # SHAP LOCAL EXPLANATION
 
-def explain_prediction(booking_data, model_name="CatBoost", top_n=10):
-    
-    
-    # VALIDATE MODEL AND INPUT
-    if model_name != "CatBoost":
-        raise NotImplementedError("SHAP explanation currently supports CatBoost only")
+def explain_prediction(booking_data, model_name, top_n=10):
 
-    if not isinstance(top_n, int) or top_n < 1:
-        raise ValueError("top_n must be a positive integer.")
+    # PREPARE BOOKING INPUT
+    if isinstance(booking_data, dict):
+        X = pd.DataFrame([booking_data])
 
-    if isinstance(booking_data, dict) : X = pd.DataFrame([booking_data])
-
-    elif isinstance(booking_data, pd.DataFrame) : X = booking_data.copy()
+    elif isinstance(booking_data, pd.DataFrame):
+        X = booking_data.copy()
 
     else:
-        raise TypeError("booking_data must be a dictionary or pandas DataFrame")
+        raise TypeError("Invalid booking data type.")
 
-    if len(X) != 1:
-        raise ValueError("SHAP Local Explanation requires exactly one booking.")
+    # LOGISTIC REGRESSION SHAP
+    if model_name == "Logistic Regression":
+        return explain_logistic_regression(X, top_n=top_n)
 
+    # RANDOM FOREST SHAP
+    if model_name == "Random Forest":
+        return explain_random_forest(X, top_n=top_n)
+
+    # FNN SHAP
+    if model_name == "FNN":
+        return explain_fnn(X, top_n=top_n)
+
+    # CATBOOST SHAP
+    if model_name != "CatBoost":
+        raise ValueError(f"Unknown model: {model_name}")
 
 
     # LOAD SELECTED CATBOOST MODEL
