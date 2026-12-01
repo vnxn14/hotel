@@ -1019,17 +1019,85 @@ with tab2:
             # DISPLAY PRIORITY RANKING
             st.subheader("Booking Priority Ranking Results")
 
+                        # RANKING RESULTS TABLE
             display_columns = [
                 "Priority Rank",
                 "Booking ID",
+                "Total Nights",
+                "ADR",
+                "Estimated Booking Revenue",
                 "Cancellation Probability (%)",
                 "Risk Level",
-                "Estimated Booking Revenue",
-                "Expected Revenue at Risk",
-                "Prediction Status"
+                "Expected Revenue at Risk"
             ]
 
-            st.dataframe(ranked_results[display_columns], use_container_width=True, hide_index=True)
+            ranking_table = ranked_results[display_columns].copy()
+
+            # USER-FRIENDLY COLUMN NAMES
+            ranking_table = ranking_table.rename(columns={
+                "Priority Rank": "Rank",
+                "ADR": "ADR / Night",
+                "Estimated Booking Revenue": "Booking Revenue",
+                "Cancellation Probability (%)": "Cancellation (%)",
+                "Expected Revenue at Risk": "Revenue at Risk"
+            })
+
+            # ROW COLORS BASED ON RISK LEVEL
+            risk_colors = {
+                "Low Risk": "#e8f6ed",
+                "Medium Risk": "#fff4df",
+                "High Risk": "#fde8e8"
+            }
+
+            def highlight_risk_row(row):
+                color = risk_colors.get(row["Risk Level"], "#ffffff")
+                return [f"background-color: {color}"] * len(row)
+
+            # STYLE RANKING TABLE
+            styled_ranking = (
+                ranking_table.style
+                .hide(axis="index")
+                .format({
+                    "Total Nights": "{:.0f}",
+                    "ADR / Night": "{:,.2f}",
+                    "Booking Revenue": "{:,.2f}",
+                    "Cancellation (%)": "{:.2f}",
+                    "Revenue at Risk": "{:,.2f}"
+                })
+                .apply(highlight_risk_row, axis=1)
+                .set_properties(**{"text-align": "center"})
+                .set_table_styles([
+                    {
+                        "selector": "",
+                        "props": [
+                            ("width", "100%"),
+                            ("border-collapse", "collapse"),
+                            ("font-size", "14px")
+                        ]
+                    },
+                    {
+                        "selector": "th",
+                        "props": [
+                            ("text-align", "center"),
+                            ("padding", "12px 8px"),
+                            ("border", "1px solid #dddddd")
+                        ]
+                    },
+                    {
+                        "selector": "td",
+                        "props": [
+                            ("text-align", "center"),
+                            ("padding", "12px 8px"),
+                            ("border", "1px solid #dddddd")
+                        ]
+                    }
+                ])
+            )
+
+            st.markdown(
+                styled_ranking.to_html(),
+                unsafe_allow_html=True
+            )
 
 
 
