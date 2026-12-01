@@ -1,7 +1,7 @@
 """Main navigation for the Hotel Booking Analytics and Decision Support System."""
 from pathlib import Path
 import runpy
-
+import sys
 import pandas as pd
 import plotly.express as px
 import plotly.graph_objects as go
@@ -239,8 +239,21 @@ with overview_tab:
         )
 
 with cancellation_tab:
-    st.header("Cancellation Prediction")
-    st.info("Cancellation prediction dashboard will appear here.")
+    
+
+    cancellation_ui = BASE_DIR / "cancellation_prediction" / "cp_ui.py"
+    cancellation_dir = str(cancellation_ui.parent)
+
+    if cancellation_ui.is_file():
+        if cancellation_dir not in sys.path:
+            sys.path.insert(0, cancellation_dir)
+
+        runpy.run_path(
+            str(cancellation_ui),
+            run_name="cancellation_dashboard"
+        )
+    else:
+        st.error("Cancellation Prediction UI file not found.")
 
 with segmentation_tab:
     st.header("Guest & Booking Segmentation")

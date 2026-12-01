@@ -14,22 +14,18 @@ from cp_functions import MODEL_FILES, predict_cancellation, calculate_revenue_at
 
 
 # DASHBOARD CONFIGURATION
-st.set_page_config(
-    page_title="Hotel Booking Cancellation Prediction",
-    page_icon="🏨",
-    layout="wide",
-    initial_sidebar_state="collapsed"
-)
+if __name__ == "__main__":
+    st.set_page_config(
+        page_title="Hotel Booking Cancellation Prediction",
+        page_icon="🏨",
+        layout="wide",
+        initial_sidebar_state="collapsed"
+    )
 
 
 # DASHBOARD TITLE
 st.title("🏨 Hotel Booking Cancellation Prediction")
-st.write(
-    "Machine Learning-Based Hotel Booking "
-    "Cancellation Risk Prediction and Decision Support System"
-)
 st.divider()
-
 
 
 
@@ -48,18 +44,7 @@ with tab1:
 
     st.header("🎯 Cancellation Risk Prediction")
     
-    # MODEL SELECTION PANEL
-    st.markdown("""
-    <style>
-    .st-key-model_selection_panel {
-        background-color: #eaf3ff;
-        border: 1px solid #d5e5ff;
-        border-radius: 10px;
-        padding: 14px 20px;
-    }
-    </style>
-    """, unsafe_allow_html=True)
-
+    # MODEL SELECTION
     model_options = list(MODEL_FILES.keys())
 
     model_labels = {
@@ -69,16 +54,14 @@ with tab1:
         "FNN": "Feedforward Neural Network"
     }
 
-    with st.container(key="model_selection_panel"):
-
-        selected_model = st.radio(
-            "Select Machine Learning Model",
-            options=model_options,
-            index=model_options.index("CatBoost"),
-            format_func=lambda model: model_labels[model],
-            horizontal=True,
-            key="selected_ml_model"
-        )
+    selected_model = st.radio(
+        "Select Machine Learning Model",
+        options=model_options,
+        index=model_options.index("Random Forest"),
+        format_func=lambda model: model_labels[model],
+        horizontal=True,
+        key="selected_ml_model"
+    )
 
 
 
@@ -181,7 +164,7 @@ with tab1:
     )
 
     
-        # BOOKING DATE, CHECK-IN AND CHECK-OUT CALENDAR
+    # BOOKING DATE, CHECK-IN AND CHECK-OUT CALENDAR
 
     if "booking_date" not in st.session_state:
         st.session_state["booking_date"] = date.today()
@@ -194,34 +177,40 @@ with tab1:
             st.session_state["booking_check_in"] + timedelta(days=1)
         )
 
-    def update_check_out():
+    # KEEP DATES IN THE CORRECT ORDER
+    def update_booking_dates():
+        booking_date = st.session_state["booking_date"]
         check_in_date = st.session_state["booking_check_in"]
         check_out_date = st.session_state["booking_check_out"]
-        booking_date = st.session_state["booking_date"]
 
-        if booking_date > check_in_date:
-            st.session_state["booking_date"] = check_in_date
+        # CHECK-IN CANNOT BE EARLIER THAN BOOKING DATE
+        if check_in_date < booking_date:
+            st.session_state["booking_check_in"] = booking_date
+            check_in_date = booking_date
 
+        # CHECK-OUT MUST BE AT LEAST ONE DAY AFTER CHECK-IN
         if check_out_date <= check_in_date:
             st.session_state["booking_check_out"] = (
                 check_in_date + timedelta(days=1)
             )
+
+    update_booking_dates()
 
     date_col1, date_col2, date_col3, date_col4 = booking_panel.columns(4)
 
     with date_col1:
         booking_date = st.date_input(
             "Booking Date",
-            max_value=st.session_state["booking_check_in"],
-            key="booking_date"
+            key="booking_date",
+            on_change=update_booking_dates
         )
 
     with date_col2:
         check_in = st.date_input(
             "Check-in Date",
-            min_value=date.today(),
+            min_value=booking_date,
             key="booking_check_in",
-            on_change=update_check_out
+            on_change=update_booking_dates
         )
 
     with date_col3:
@@ -237,16 +226,11 @@ with tab1:
         st.number_input(
             "Lead Time (Days)",
             min_value=0,
-            value=max(0, lead_time_days),
+            value=lead_time_days,
             step=1,
             disabled=True,
             help="Automatically calculated from Booking Date and Check-in Date."
         )
-
-
-
-
-
 
     # BOOKING INFORMATION FORM
     with booking_panel:
@@ -752,8 +736,6 @@ with tab1:
 
         st.success(f"Booking BK-{booking_number:03d} added to Ranking List!")
 
-    st.caption(f"Bookings in Ranking List: {len(st.session_state['ranking_bookings'])}")
-
 
 
 
@@ -766,7 +748,6 @@ with tab1:
 
             result = calculate_revenue_at_risk(booking_data=booking_inputs, model_name=selected_model)
             prediction = result.iloc[0]
-            st.success("Prediction Completed!")
 
             # CENTERED PREDICTION RESULTS
             left_space, result_center, right_space = st.columns([1.5, 2, 1.5])
@@ -937,11 +918,19 @@ with tab1:
 with tab2:
 
     st.header("📋 Booking Priority Ranking")
+    
+    # RANKING MODEL SELECTION
+    ranking_model = st.radio(
+        "Select Ranking Model",
+        options=model_options,
+        index=model_options.index("Random Forest"),
+        format_func=lambda model: model_labels[model],
+        horizontal=True,
+        key="tab2_ranking_model"
+    )
 
     # GET SAVED BOOKINGS
     bookings = st.session_state.get("ranking_bookings", [])
-    st.metric("Total Bookings Added", len(bookings))
-
 
     # CHECK BOOKING LIST
     if len(bookings) == 0:
@@ -952,25 +941,6 @@ with tab2:
         )
 
     else:
-
-        # DISPLAY BOOKING LIST
-        st.subheader("Booking List")
-        preview_data = []
-
-        for booking in bookings:
-            total_nights = (booking["stays_in_weekend_nights"] + booking["stays_in_week_nights"])
-
-            preview_data.append({
-                "Booking ID": booking["booking_id"],
-                "Hotel": booking["hotel"],
-                "ADR": booking["adr"],
-                "Total Nights": total_nights
-            })
-
-        preview_df = pd.DataFrame(preview_data)
-        st.dataframe(preview_df, use_container_width=True, hide_index=True)
-
-
 
         # RANK AND CLEAR BUTTONS
         col1, col2 = st.columns(2)
@@ -996,11 +966,11 @@ with tab2:
         if run_ranking:
             try:
                 with st.spinner("Calculating booking priorities..."):
-                    ranked_results = rank_bookings(booking_data=pd.DataFrame(bookings), model_name=selected_model)
+                    ranked_results = rank_bookings(booking_data=pd.DataFrame(bookings), model_name=ranking_model)
 
                 # Save results across Streamlit reruns
                 st.session_state["ranking_results"] = (ranked_results)
-                st.session_state["ranking_model"] = (selected_model)
+                st.session_state["ranking_model"] = ranking_model
                 st.session_state["ranking_booking_ids"] = [
                     booking["booking_id"]
                     for booking in bookings
@@ -1018,18 +988,16 @@ with tab2:
 
         results_are_current = (
             "ranking_results" in st.session_state
-            and st.session_state.get("ranking_model") == selected_model
+            and st.session_state.get("ranking_model") == ranking_model
             and st.session_state.get("ranking_booking_ids") == current_booking_ids
         )
 
         if results_are_current:
             ranked_results = st.session_state["ranking_results"]
-            st.success("Booking Priority Ranking Completed!" )
             st.divider()
 
 
             # RANKING SUMMARY
-            st.subheader("Ranking Summary")
             total_bookings = len(ranked_results)
             high_risk_count = (ranked_results["Risk Level"] == "High Risk").sum()
             total_revenue_at_risk = (ranked_results["Expected Revenue at Risk"].sum())
@@ -1062,16 +1030,6 @@ with tab2:
             ]
 
             st.dataframe(ranked_results[display_columns], use_container_width=True, hide_index=True)
-
-            st.info("Priority Rank 1 represents the booking with the highest expected revenue at risk.")
-
-            st.caption(
-                "Revenue values use the same currency "
-                "as the entered ADR. Revenue at risk "
-                "is an estimate of gross exposure, "
-                "not a guaranteed financial loss."
-            )
-
 
 
 
@@ -1266,14 +1224,7 @@ with tab3:
                 
                 score_row = model_df.loc[model_df["Metric"] == "Overall Score"].iloc[0]
 
-                st.caption(
-                    f"Overall Score (Equal Weight): "
-                    f"Default {score_row['Default']:.2f} / 100 | "
-                    f"Selected {score_row['Tuned / Selected']:.2f} / 100"
-                )
-        
-        
-        
+
         
         
         
@@ -1370,7 +1321,6 @@ with tab3:
         # GLOBAL FEATURE IMPORTANCE
         st.divider()
         st.subheader("Global Feature Importance")
-        st.caption("Permutation Feature Importance | Validation Dataset")
 
         @st.cache_data(show_spinner=False)
         def get_global_importance(model_name):
