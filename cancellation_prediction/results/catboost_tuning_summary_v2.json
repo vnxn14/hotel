@@ -8,20 +8,20 @@
     "best_parameters": {
         "depth": 8,
         "iterations": 700,
-        "l2_leaf_reg": 5,
+        "l2_leaf_reg": 9,
         "learning_rate": 0.05
     },
-    "best_cv_f1": 0.7206098597975424,
-    "best_cv_f1_std": 0.0007071904434771611,
+    "best_cv_f1": 0.7257913393884152,
+    "best_cv_f1_std": 0.007125706309169701,
     "validation_threshold": 0.5,
     "validation_metrics": {
-        "Accuracy": 0.8130888290713324,
-        "Precision": 0.8102744807121661,
-        "Recall": 0.6541398412936068,
-        "F1-score": 0.7238836881782785,
-        "ROC-AUC": 0.8968757815972845,
-        "PR-AUC": 0.8633654174135845
+        "Accuracy": 0.8154337950759912,
+        "Precision": 0.8138199333086328,
+        "Recall": 0.6577331935918551,
+        "F1-score": 0.7274985509646436,
+        "ROC-AUC": 0.8970779081117437,
+        "PR-AUC": 0.8634922972480976
     },
-    "tuning_time_seconds": 1521.85942959995,
-    "inference_time_seconds": 0.06253280001692474
+    "tuning_time_seconds": 1582.4554116000654,
+    "inference_time_seconds": 0.05336410005111247
 }

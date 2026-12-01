@@ -8,6 +8,6 @@
         "learning_rate": 0.001,
         "batch_size": 64
     },
-    "best_epoch": 6,
-    "internal_validation_f1": 0.7264095944032648
+    "best_epoch": 4,
+    "internal_validation_f1": 0.7142857142857143
 }

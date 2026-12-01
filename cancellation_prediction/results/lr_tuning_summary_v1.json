@@ -7,17 +7,17 @@
     "n_iter": 24,
     "best_parameters": {
         "classifier__class_weight": "balanced",
-        "classifier__C": 10
+        "classifier__C": 0.1
     },
-    "best_cv_f1": 0.6973350995468038,
+    "best_cv_f1": 0.6947143132369878,
     "validation_metrics": {
-        "Accuracy": 0.7676087931807986,
-        "Precision": 0.6959344566393569,
-        "Recall": 0.6740530019463992,
-        "F1-score": 0.6848189838758747,
-        "ROC-AUC": 0.8476029087960786,
-        "PR-AUC": 0.8137899962105355
+        "Accuracy": 0.7703437832987494,
+        "Precision": 0.6944611679711018,
+        "Recall": 0.6908219793382243,
+        "F1-score": 0.6926367935149741,
+        "ROC-AUC": 0.8482010508858467,
+        "PR-AUC": 0.8138753582488326
     },
-    "tuning_time_seconds": 66.20565249992069,
-    "inference_time_seconds": 0.0594717999920249
+    "tuning_time_seconds": 59.79081480007153,
+    "inference_time_seconds": 0.058766899979673326
 }

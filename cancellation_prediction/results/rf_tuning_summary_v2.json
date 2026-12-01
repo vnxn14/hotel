@@ -7,22 +7,22 @@
     "n_candidates": 24,
     "best_parameters": {
         "classifier__class_weight": "balanced_subsample",
-        "classifier__max_depth": 24,
-        "classifier__min_samples_leaf": 1,
+        "classifier__max_depth": 30,
+        "classifier__min_samples_leaf": 2,
         "classifier__min_samples_split": 10,
         "classifier__n_estimators": 200
     },
-    "best_cv_f1": 0.7417823942273049,
-    "best_cv_f1_std": 0.00022173375182933203,
+    "best_cv_f1": 0.742265416476806,
+    "best_cv_f1_std": 0.0022118501085723998,
     "validation_threshold": 0.5,
     "validation_metrics": {
-        "Accuracy": 0.8025459847465231,
-        "Precision": 0.7268026429187016,
-        "Recall": 0.7575984428806708,
-        "F1-score": 0.7418810937614544,
-        "ROC-AUC": 0.8945777219702057,
-        "PR-AUC": 0.8606940179513581
+        "Accuracy": 0.8062924120913016,
+        "Precision": 0.7326504111960757,
+        "Recall": 0.7602934571043569,
+        "F1-score": 0.7462160176340926,
+        "ROC-AUC": 0.8944312262808782,
+        "PR-AUC": 0.8601247645401391
     },
-    "tuning_time_seconds": 369.36170570005197,
-    "inference_time_seconds": 0.39492880005855113
+    "tuning_time_seconds": 397.1701816000277,
+    "inference_time_seconds": 0.3782534000929445
 }

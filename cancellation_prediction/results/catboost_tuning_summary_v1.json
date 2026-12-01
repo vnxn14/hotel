@@ -7,17 +7,17 @@
         "iterations": 500,
         "depth": 8
     },
-    "best_cv_f1": 0.7179210887490464,
+    "best_cv_f1": 0.7227513646892662,
     "cv_method": "StratifiedGroupKFold",
     "cv_folds": 3,
     "n_iter": 8,
-    "tuning_time_seconds": 528.3820747999707,
+    "tuning_time_seconds": 748.8578559999587,
     "validation_metrics": {
-        "Accuracy": 0.8129205921938089,
-        "Precision": 0.8102840170781511,
-        "Recall": 0.6535409492438988,
-        "F1-score": 0.7235206364992541,
-        "ROC-AUC": 0.8960001711350276,
-        "PR-AUC": 0.8619290628415949
+        "Accuracy": 0.814592563512983,
+        "Precision": 0.8126042632066729,
+        "Recall": 0.6563856864800119,
+        "F1-score": 0.7261885042239523,
+        "ROC-AUC": 0.8950434365899413,
+        "PR-AUC": 0.8609495172338903
     }
 }

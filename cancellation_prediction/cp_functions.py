@@ -22,7 +22,7 @@ THRESHOLD = 0.50
 
 # Final selected model versions
 MODEL_FILES = {
-    "Logistic Regression": "lr_tuned_v2.joblib",
+    "Logistic Regression": "lr_tuned_v1.joblib",
     "Random Forest": "rf_tuned_v2.joblib",
     "CatBoost": "catboost_tuned_v2.joblib",
     "FNN": "ann_selected_v2.keras"
@@ -951,7 +951,8 @@ def get_model_performance(model_name=None):
         "Recall",
         "F1-score",
         "ROC-AUC",
-        "PR-AUC (AP)"
+        "PR-AUC (AP)",
+        "Overall Score"
     ]
 
     if not set(required_columns).issubset(performance_df.columns):
@@ -996,17 +997,24 @@ def test_model_performance():
     print("All Four Models: Passed!")
 
     # 2. Verify selected versions
-    for model_name in MODEL_FILES:
+    expected_versions = {
+    "Logistic Regression": "Tuned V1",
+    "Random Forest": "Tuned V2",
+    "CatBoost": "Tuned V2",
+    "FNN": "Tuned V2"
+}
+
+    for model_name, expected_version in expected_versions.items():
 
         row = performance.loc[
             performance["Model"] == model_name
         ].iloc[0]
 
-        assert row["Version"] == "Tuned V2", (
+        assert row["Version"] == expected_version, (
             f"Incorrect version for {model_name}"
         )
 
-        print(f"{model_name}: Tuned V2 - Passed!")
+        print(f"{model_name}: {expected_version} - Passed!")
 
     # 3. Verify six evaluation metrics
     required_metrics = [
@@ -1028,6 +1036,18 @@ def test_model_performance():
         assert ((values >= 0) & (values <= 1)).all()
 
     print("Six Evaluation Metrics: Passed!")
+    
+    # Verify equal-weight overall score
+    expected_scores = performance[required_metrics].mean(axis=1) * 100
+
+    assert np.allclose(
+        performance["Overall Score"].to_numpy(dtype=float),
+        expected_scores.to_numpy(dtype=float),
+        atol=1e-6
+    ), "Overall Score calculation is incorrect."
+
+    print("Equal-Weight Overall Score: Passed!")
+
 
     # 4. Test single model filtering
     catboost = get_model_performance(

@@ -44,7 +44,7 @@ tuned_results = []
 
 # Tuning summary files
 tuning_files = {
-    "Logistic Regression": "lr_tuning_summary_v2.json",
+    "Logistic Regression": "lr_tuning_summary_v1.json",
     "Random Forest": "rf_tuning_summary_v2.json",
     "CatBoost": "catboost_tuning_summary_v2.json"
 }
@@ -105,6 +105,10 @@ overall_df = (
 assert not overall_df[metrics].isna().any().any()
 assert ((overall_df[metrics] >= 0) & (overall_df[metrics] <= 1)).all().all()
 
+# Equal-weight Overall Performance Score (0–100)
+default_df["Overall Score"] = default_df[metrics].mean(axis=1) * 100
+overall_df["Overall Score"] = overall_df[metrics].mean(axis=1) * 100
+
 print("\nTuned / Selected Model Results Loaded!")
 
 
@@ -119,7 +123,7 @@ comparison_results = []
 
 for model_name in model_names:
 
-    for metric in metrics:
+    for metric in metrics + ["Overall Score"]:
 
         default_value = float(
             default_lookup.loc[model_name, metric]
