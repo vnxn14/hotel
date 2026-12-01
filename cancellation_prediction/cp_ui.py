@@ -18,7 +18,7 @@ st.set_page_config(
     page_title="Hotel Booking Cancellation Prediction",
     page_icon="🏨",
     layout="wide",
-    initial_sidebar_state="expanded"
+    initial_sidebar_state="collapsed"
 )
 
 
@@ -30,11 +30,6 @@ st.write(
 )
 st.divider()
 
-
-# SIDEBAR: MODEL SELECTION
-st.sidebar.header("⚙️ Model Settings")
-model_options = list(MODEL_FILES.keys())
-selected_model = st.sidebar.selectbox("Select Machine Learning Model", options=model_options, index=model_options.index("CatBoost"))
 
 
 
@@ -53,7 +48,39 @@ with tab1:
 
     st.header("🎯 Cancellation Risk Prediction")
     st.write("Enter hotel booking information to predict the cancellation probability and revenue at risk.")
-    st.info(f"Selected Model: {selected_model}")
+
+    
+    # MODEL SELECTION PANEL
+    st.markdown("""
+    <style>
+    .st-key-model_selection_panel {
+        background-color: #eaf3ff;
+        border: 1px solid #d5e5ff;
+        border-radius: 10px;
+        padding: 14px 20px;
+    }
+    </style>
+    """, unsafe_allow_html=True)
+
+    model_options = list(MODEL_FILES.keys())
+
+    model_labels = {
+        "Logistic Regression": "Logistic Regression",
+        "Random Forest": "Random Forest",
+        "CatBoost": "CatBoost",
+        "FNN": "Feedforward Neural Network"
+    }
+
+    with st.container(key="model_selection_panel"):
+
+        selected_model = st.radio(
+            "Select Machine Learning Model",
+            options=model_options,
+            index=model_options.index("CatBoost"),
+            format_func=lambda model: model_labels[model],
+            horizontal=True,
+            key="selected_ml_model"
+        )
 
 
 
@@ -114,17 +141,52 @@ with tab1:
 
 
 
-    # CREATE BOOKING INPUT FORM
-    st.subheader("Booking Information")
-    st.caption(
-        "Fields are pre-filled with an example from "
-        "the training dataset. Edit them to describe "
-        "the booking you want to evaluate."
+    # ESTIMATE ADR FROM HISTORICAL HOTEL DATA
+    @st.cache_data(show_spinner=False)
+    def load_hotel_adr_medians():
+
+        data_path = (
+            Path(__file__).resolve().parent.parent
+            / "hotel_bookings.csv"
+        )
+
+        hotel_data = pd.read_csv(
+            data_path,
+            usecols=["hotel", "adr"]
+        )
+
+        hotel_data["adr"] = pd.to_numeric(
+            hotel_data["adr"],
+            errors="coerce"
+        )
+
+        hotel_data = hotel_data[
+            hotel_data["adr"] > 0
+        ]
+
+        return (
+            hotel_data.groupby("hotel")["adr"]
+            .median()
+            .to_dict()
+        )
+    
+    
+    
+    
+    
+    # CREATE BOOKING INPUT PANEL
+    booking_panel = st.container(border=True)
+
+    booking_panel.markdown("#### Booking Details")
+    booking_panel.caption(
+        "Enter booking information to predict cancellation risk."
     )
 
     
-    # CHECK-IN AND CHECK-OUT CALENDAR
-    st.markdown("#### Stay Dates")
+        # BOOKING DATE, CHECK-IN AND CHECK-OUT CALENDAR
+
+    if "booking_date" not in st.session_state:
+        st.session_state["booking_date"] = date.today()
 
     if "booking_check_in" not in st.session_state:
         st.session_state["booking_check_in"] = date.today()
@@ -137,15 +199,26 @@ with tab1:
     def update_check_out():
         check_in_date = st.session_state["booking_check_in"]
         check_out_date = st.session_state["booking_check_out"]
+        booking_date = st.session_state["booking_date"]
+
+        if booking_date > check_in_date:
+            st.session_state["booking_date"] = check_in_date
 
         if check_out_date <= check_in_date:
             st.session_state["booking_check_out"] = (
                 check_in_date + timedelta(days=1)
             )
 
-    date_col1, date_col2 = st.columns(2)
+    date_col1, date_col2, date_col3, date_col4 = booking_panel.columns(4)
 
     with date_col1:
+        booking_date = st.date_input(
+            "Booking Date",
+            max_value=st.session_state["booking_check_in"],
+            key="booking_date"
+        )
+
+    with date_col2:
         check_in = st.date_input(
             "Check-in Date",
             min_value=date.today(),
@@ -153,15 +226,32 @@ with tab1:
             on_change=update_check_out
         )
 
-    with date_col2:
+    with date_col3:
         check_out = st.date_input(
             "Check-out Date",
             min_value=check_in + timedelta(days=1),
             key="booking_check_out"
         )
 
+    with date_col4:
+        lead_time_days = (check_in - booking_date).days
+
+        st.number_input(
+            "Lead Time (Days)",
+            min_value=0,
+            value=max(0, lead_time_days),
+            step=1,
+            disabled=True,
+            help="Automatically calculated from Booking Date and Check-in Date."
+        )
+
+
+
+
+
+
     # BOOKING INFORMATION FORM
-    with st.form("booking_prediction_form"):
+    with booking_panel:
 
         booking_inputs = {}
 
@@ -172,6 +262,7 @@ with tab1:
         # ORGANIZE BOOKING FEATURES
         # Automatically generated from check-in / check-out dates
         date_features = {
+            "lead_time",
             "arrival_month_num",
             "arrival_date_day_of_month",
             "arrival_season",
@@ -213,11 +304,89 @@ with tab1:
 
 
         # REUSABLE FEATURE INPUT
+        
+        # RESET PREVIOUS BOOKING HISTORY
+        def reset_previous_booking_history():
+            if st.session_state.get("booking_yesno_is_repeated_guest", 0) == 0:
+                st.session_state["booking_previous_cancellations"] = 0
+                st.session_state["booking_previous_bookings_not_canceled"] = 0
+
 
         def render_feature_input(feature):
 
-            label = feature.replace("_", " ").title()
+            # USER-FRIENDLY INPUT LABELS
+            feature_labels = {
+                "previous_cancellations": "Previous Cancellations",
+                "previous_bookings_not_canceled": "Previous Bookings (Not Canceled)",
+                "required_car_parking_spaces": "Parking Spaces Required",
+                "total_of_special_requests": "Special Requests",
+                "days_in_waiting_list": "Days on Waiting List",
+                "booking_changes": "Booking Changes"
+            }
+
+            label = feature_labels.get(
+                feature,
+                feature.replace("_", " ").title()
+            )
+
+            # DEFAULT INPUT VALUES
             default_value = example_booking[feature]
+
+            zero_default_features = {
+                "children",
+                "babies",
+                "previous_cancellations",
+                "previous_bookings_not_canceled",
+                "required_car_parking_spaces",
+                "total_of_special_requests",
+                "days_in_waiting_list",
+                "booking_changes",
+                "is_repeated_guest"
+            }
+
+            if feature in zero_default_features:
+                default_value = 0
+            
+            
+                        # DISABLE PREVIOUS BOOKING FIELDS FOR NEW GUESTS
+            if (
+                feature in {
+                    "previous_cancellations",
+                    "previous_bookings_not_canceled"
+                }
+                and st.session_state.get("booking_yesno_is_repeated_guest", 0) == 0
+            ):
+
+                st.number_input(
+                    label,
+                    min_value=0,
+                    value=0,
+                    step=1,
+                    disabled=True,
+                    key=f"booking_disabled_{feature}"
+                )
+
+                booking_inputs[feature] = 0
+                return
+            
+            
+            
+            
+                        # ADULT GUEST VALIDATION
+            if feature == "adults":
+                booking_inputs[feature] = st.number_input(
+                    "Adults",
+                    min_value=1,
+                    value=(
+                        max(1, int(default_value))
+                        if pd.notna(default_value)
+                        else 1
+                    ),
+                    step=1,
+                    key=f"booking_{feature}"
+                )
+                return
+            
             
             
             
@@ -241,7 +410,17 @@ with tab1:
                     format_func=lambda value: (
                         "Yes" if value == 1 else "No"
                     ),
-                    key=f"booking_yesno_{feature}"
+                    key=f"booking_yesno_{feature}",
+                    on_change=(
+                        reset_previous_booking_history
+                        if feature == "is_repeated_guest"
+                        else None
+                    ),
+                    help=(
+                        "Select Yes if this guest has previously made a booking."
+                        if feature == "is_repeated_guest"
+                        else None
+                    )
                 )
 
                 return
@@ -259,11 +438,11 @@ with tab1:
                     default_value = str(default_value)
 
                 
-                
+                # REQUIRED DROPDOWNS
                 default_index = (
                     options.index(default_value)
                     if default_value in options
-                    else None
+                    else 0
                 )
 
 
@@ -303,7 +482,12 @@ with tab1:
                     format_func=display_category_option,
                     key=f"booking_{feature}"
                 )
+                
+                
+                
+            
 
+            
 
 
 
@@ -340,12 +524,11 @@ with tab1:
 
 
         # STANDARD BOOKING DETAILS
-        st.markdown("#### Standard Booking Details")
-        standard_columns = st.columns(3)
+        standard_columns = st.columns(4)
 
         for index, feature in enumerate(standard_features):
 
-            with standard_columns[index % 3]:
+            with standard_columns[index % 4]:
 
                 render_feature_input(feature)
 
@@ -369,34 +552,15 @@ with tab1:
                         render_feature_input(feature)
 
 
-
-        # EXTRA BUSINESS INPUT
-        st.divider()
-        st.subheader("Revenue Information")
-
-        adr = st.number_input(
-            "Average Daily Rate (ADR)",
-            min_value=0.0,
-            value=150.0,
-            step=10.0,
-            help=(
-                "Average room revenue per night. "
-                "This is a business input, "
-                "not an ML model feature."
-            )
-        )
-
-
-
         # PREDICTION AND RANKING BUTTONS
         button_col1, button_col2 = st.columns(2)
 
         with button_col1:
-            submitted = st.form_submit_button("🔍 Predict Cancellation Risk", type="primary", use_container_width=True)
-
+            submitted = st.button("🔍 Predict Cancellation Risk", type="primary", use_container_width=True)
+            
         with button_col2:
-            add_to_ranking = st.form_submit_button("➕ Add Booking to Ranking List", use_container_width=True)
-        
+            add_to_ranking = st.button("➕ Add Booking to Ranking List", use_container_width=True)
+            
         
         
         
@@ -414,7 +578,7 @@ with tab1:
 
         missing_fields = [
             field for field in required_fields
-            if booking_inputs.get(field) is None
+            if booking_inputs.get(field) in (None, "Please Select")
         ]
 
         if missing_fields:
@@ -432,6 +596,15 @@ with tab1:
         if check_out <= check_in:
             st.error("Check-out Date must be after Check-in Date.")
             st.stop()
+        
+        
+        # VALIDATE BOOKING DATE
+        if booking_date > check_in:
+            st.error("Booking Date cannot be after Check-in Date.")
+            st.stop()
+
+        # AUTOMATIC LEAD TIME CALCULATION
+        booking_inputs["lead_time"] = lead_time_days
         
         
         
@@ -467,6 +640,21 @@ with tab1:
         total_previous_bookings = (
             previous_cancellations + previous_not_canceled
         )
+        
+        
+        # VALIDATE REPEATED GUEST HISTORY
+        if (
+            booking_inputs["is_repeated_guest"] == 1
+            and total_previous_bookings == 0
+        ):
+            st.error(
+                "Repeated Guest is set to Yes. "
+                "Please enter at least one previous booking."
+            )
+            st.stop()
+            
+            
+            
 
         booking_inputs["has_booking_history"] = int(
             total_previous_bookings > 0
@@ -521,6 +709,20 @@ with tab1:
         if missing_features:
             st.error(f"Missing model features: {sorted(missing_features)}")
             st.stop()
+        
+                # AUTOMATIC ADR ESTIMATION
+        try:
+            adr_medians = load_hotel_adr_medians()
+
+            adr = float(
+                adr_medians[booking_inputs["hotel"]]
+            )
+
+        except (FileNotFoundError, ValueError, KeyError) as error:
+            st.error(
+                f"Unable to estimate ADR: {error}"
+            )
+            st.stop()
 
 
 
@@ -567,29 +769,47 @@ with tab1:
             result = calculate_revenue_at_risk(booking_data=booking_inputs, model_name=selected_model)
             prediction = result.iloc[0]
             st.success("Prediction Completed!")
-            st.subheader("Prediction Results")
-            col1, col2, col3 = st.columns(3)
 
-            with col1:
-                st.metric("Cancellation Probability", f"{prediction['Cancellation Probability (%)']:.2f}%")
+            # CENTERED PREDICTION RESULTS
+            left_space, result_center, right_space = st.columns([1.5, 2, 1.5])
 
-            with col2:
-                st.metric("Risk Level", prediction["Risk Level"])
+            with result_center:
 
-            with col3:
-                st.metric(f"Expected Revenue at Risk", "{prediction['Expected Revenue at Risk']:,.2f}")
+                with st.container(border=True):
+                    
+                    st.markdown("**Prediction Results**")
 
-            st.write("**Prediction Status:**", prediction["Prediction Status"])
-            st.write("**Estimated Booking Revenue:**", f"{prediction['Estimated Booking Revenue']:,.2f}")
+                    # MAIN PREDICTION METRICS
+                    col1, col2 = st.columns(2)
 
-            with st.expander("View Full Prediction Results"):
-                st.dataframe(result, use_container_width=True,hide_index=True)
+                    with col1:
+                        st.metric(
+                            "Cancellation Probability",
+                            f"{prediction['Cancellation Probability (%)']:.2f}%"
+                        )
 
-            st.caption(
-                "Revenue is expressed in the same currency "
-                "as the entered ADR. Revenue at risk is "
-                "an estimate, not a guaranteed loss."
-            )
+                    with col2:
+                        st.metric(
+                            "Risk Level",
+                            prediction["Risk Level"]
+                        )
+
+                    st.divider()
+
+                    # RISK LEVEL LEGEND
+                    st.markdown("**Risk Level Guide**")
+
+                    low_col, medium_col, high_col = st.columns(3)
+                    
+                    with low_col:
+                        st.markdown("🟢 **Low Risk**  \n0% – below 30%")
+                        
+                    with medium_col:
+                        st.markdown("🟡 **Medium Risk**  \n30% – below 70%")
+
+                    with high_col:
+                        st.markdown("🔴 **High Risk**  \n70% – 100%")
+            
 
 
 
@@ -817,8 +1037,16 @@ with tab3:
 
         df = get_model_performance().drop(columns=["Version"])
         df = df.rename(columns={"F1-score": "F1", "PR-AUC (AP)": "PR-AUC"})
-
-        higher_better = ["Accuracy", "Precision", "Recall", "F1", "ROC-AUC", "PR-AUC"]
+        
+        higher_better = [
+            "Accuracy",
+            "Precision",
+            "Recall",
+            "F1",
+            "ROC-AUC",
+            "PR-AUC",
+            "Overall Score"
+        ]
 
         styled_table = (
             df.style
@@ -983,6 +1211,14 @@ with tab3:
                 )
 
                 st.markdown(styled.to_html(), unsafe_allow_html=True)
+                
+                score_row = model_df.loc[model_df["Metric"] == "Overall Score"].iloc[0]
+
+                st.caption(
+                    f"Overall Score (Equal Weight): "
+                    f"Default {score_row['Default']:.2f} / 100 | "
+                    f"Selected {score_row['Tuned / Selected']:.2f} / 100"
+                )
         
         
         
