@@ -3,6 +3,7 @@ Hotel Demand Forecast & Decision Support Dashboard.
 Powered by Streamlit and Plotly.
 """
 
+import json
 import os
 from pathlib import Path
 import pandas as pd
@@ -70,6 +71,7 @@ def load_dashboard_data() -> dict:
     classical_metrics["Hotel"] = classical_metrics["Hotel"].map(
         {"city": "City", "resort": "Resort", "all": "All"}
     )
+    classical_metrics["Tuning Status"] = "Classical"
     metrics = pd.concat([ml_metrics, classical_metrics], ignore_index=True)
     diagnostics_path = CLASSICAL_DIR / "diagnostics.txt"
     classical_diagnostics = diagnostics_path.read_text(encoding="utf-8") if diagnostics_path.is_file() else ""
@@ -255,17 +257,28 @@ st.plotly_chart(fig_forecast, width="stretch")
 row1_col1, row1_col2 = st.columns(2)
 
 with row1_col1:
-    st.markdown("#### Compare forecast models")
+    st.markdown("#### Before vs. After: Compare forecast models")
     hotel_metrics = data["metrics"][data["metrics"]["Hotel"] == hotel_choice]
+    if "Tuning Status" in hotel_metrics.columns:
+        status_order = {"Default Baseline": 0, "Tuned": 1, "Classical": 2}
+        hotel_metrics = hotel_metrics.assign(
+            _status_order=hotel_metrics["Tuning Status"].map(status_order).fillna(3)
+        ).sort_values(["Model", "_status_order"]).drop(columns="_status_order")
     st.dataframe(hotel_metrics, hide_index=True, width="stretch")
 
     
     with st.expander("View Model Optimization & Feature Importance 🛠️"):
         st.markdown("### Hyperparameter Tuning")
-        st.markdown("""
-        **XGBoost:** `n_estimators=300`, `learning_rate=0.05`, `max_depth=5`, `subsample=0.8`  
-        **Random Forest:** `n_estimators=300`, `max_depth=15`, `min_samples_leaf=2`
-        """)
+        for model_label, model_key in (("XGBoost", "xgb"), ("Random Forest", "rf")):
+            params_path = PROCESSED_DIR / f"best_params_{model_key}_{hotel_key}.json"
+            st.markdown(f"**{model_label} optimal parameters**")
+            if params_path.is_file():
+                try:
+                    st.json(json.loads(params_path.read_text(encoding="utf-8")))
+                except (OSError, json.JSONDecodeError) as exc:
+                    st.info(f"(Model not yet tuned): could not read parameter file ({exc}).")
+            else:
+                st.info("(Model not yet tuned)")
 
         st.markdown("##### SARIMAX Tuning")
         sarimax_line = next(

@@ -1,7 +1,13 @@
-Hotel,Model,MAE,RMSE,MASE
-City,XGBoost,28.85,41.12,0.62
-City,Random Forest,28.58,39.19,0.61
-All,XGBoost,38.88,53.93,0.68
-All,Random Forest,33.97,46.82,0.6
-Resort,XGBoost,14.45,20.23,0.63
-Resort,Random Forest,14.09,19.87,0.61
+Hotel,Model,Tuning Status,MAE,RMSE,MASE
+City,XGBoost,Default Baseline,30.73,41.61,0.66
+City,XGBoost,Tuned,28.3,41.0,0.6
+City,Random Forest,Default Baseline,28.25,39.24,0.6
+City,Random Forest,Tuned,26.83,37.85,0.57
+All,XGBoost,Default Baseline,41.38,57.36,0.73
+All,XGBoost,Tuned,33.54,46.48,0.59
+All,Random Forest,Default Baseline,34.12,46.66,0.6
+All,Random Forest,Tuned,34.05,46.39,0.6
+Resort,XGBoost,Default Baseline,16.84,21.92,0.73
+Resort,XGBoost,Tuned,13.96,20.21,0.61
+Resort,Random Forest,Default Baseline,14.07,19.79,0.61
+Resort,Random Forest,Tuned,13.77,19.85,0.6

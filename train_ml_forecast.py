@@ -1,5 +1,6 @@
 """Train XGBoost and Random Forest models for each hotel booking series and evaluate metrics."""
 import argparse
+import json
 import logging
 from pathlib import Path
 
@@ -7,6 +8,7 @@ import numpy as np
 import pandas as pd
 from sklearn.ensemble import RandomForestRegressor
 from sklearn.metrics import mean_absolute_error, mean_squared_error
+from sklearn.model_selection import RandomizedSearchCV, TimeSeriesSplit
 from xgboost import XGBRegressor
 
 
@@ -15,6 +17,23 @@ logging.basicConfig(level=logging.INFO, format="%(levelname)s: %(message)s")
 SERIES_NAMES = ("city", "all", "resort")
 TARGET_COLUMNS = ("y_bookings", "y_room_nights")
 DATE_COLUMNS = ("Date", "date", "arrival_date", "ds")
+SEARCH_ITERATIONS = 20
+CV_SPLITS = 3
+XGB_PARAM_DISTRIBUTIONS = {
+    "n_estimators": [100, 200, 300, 500],
+    "learning_rate": [0.01, 0.03, 0.05, 0.1],
+    "max_depth": [3, 4, 5, 6, 8],
+    "subsample": [0.7, 0.8, 0.9, 1.0],
+    "colsample_bytree": [0.7, 0.8, 0.9, 1.0],
+    "min_child_weight": [1, 3, 5],
+}
+RF_PARAM_DISTRIBUTIONS = {
+    "n_estimators": [100, 200, 300, 500],
+    "max_depth": [None, 10, 15, 20, 30],
+    "min_samples_split": [2, 5, 10],
+    "min_samples_leaf": [1, 2, 4],
+    "max_features": ["sqrt", 0.7, 1.0],
+}
 
 
 def calculate_mase(y_test: pd.Series, y_pred: pd.Series, y_train: pd.Series) -> float:
@@ -51,6 +70,18 @@ def load_features(path: Path) -> pd.DataFrame:
 
 def train_series(series_name: str, data_dir: Path, output_dir: Path) -> list[dict]:
     """Fit regressors, save predictions, and calculate evaluation metrics."""
+    output_dir.mkdir(parents=True, exist_ok=True)
+    # Remove per-series artifacts first so a failed retrain cannot leave stale
+    # predictions, tuning parameters, or feature importance beside new outputs.
+    for filename in (
+        f"preds_ml_{series_name}.csv",
+        f"best_params_xgb_{series_name}.json",
+        f"best_params_rf_{series_name}.json",
+        f"feature_importance_xgb_{series_name}.csv",
+        f"feature_importance_rf_{series_name}.csv",
+    ):
+        (output_dir / filename).unlink(missing_ok=True)
+
     train_path = data_dir / f"ts_{series_name}_features_train.csv"
     test_path = data_dir / f"ts_{series_name}_features_test.csv"
     for path in (train_path, test_path):
@@ -81,27 +112,45 @@ def train_series(series_name: str, data_dir: Path, output_dir: Path) -> list[dic
     if X_test.isna().any().any():
         raise ValueError(f"Test features in {test_path} contain missing values")
 
-    # OPTIMIZED MODELS
-    xgb_model = XGBRegressor(
-        objective="reg:squarederror",
-        n_estimators=300,
-        learning_rate=0.05,     # Slows down the learning so the model doesn't overreact to outliers
-        max_depth=5,            # Caps tree size so it finds general trends, not hyper-specific noise
-        subsample=0.8,          # Uses 80% of data per tree to increase randomness and prevent overfitting
-        random_state=42,
-        n_jobs=-1,
-    )
-    
-    rf_model = RandomForestRegressor(
-        n_estimators=300,
-        max_depth=15,           # Stops trees from growing infinitely deep and memorizing the training data
-        min_samples_leaf=2,     # Requires at least 2 days of data to make a final branch decision
-        random_state=42,
-        n_jobs=-1,
-    )
-    
-    xgb_model.fit(X_train, y_train)
-    rf_model.fit(X_train, y_train)
+    # Pure defaults (apart from the seed) establish the before-tuning baseline.
+    xgb_baseline = XGBRegressor(random_state=42)
+    rf_baseline = RandomForestRegressor(random_state=42)
+    xgb_baseline.fit(X_train, y_train)
+    rf_baseline.fit(X_train, y_train)
+
+    if len(X_train) < 3:
+        raise ValueError(f"At least 3 complete training rows are required to tune '{series_name}'")
+    cv = TimeSeriesSplit(n_splits=min(CV_SPLITS, len(X_train) - 1))
+    searches = {
+        "xgb": RandomizedSearchCV(
+            estimator=XGBRegressor(random_state=42, n_jobs=-1),
+            param_distributions=XGB_PARAM_DISTRIBUTIONS,
+            n_iter=SEARCH_ITERATIONS,
+            scoring="neg_mean_absolute_error",
+            cv=cv,
+            random_state=42,
+            n_jobs=1,
+            refit=True,
+        ),
+        "rf": RandomizedSearchCV(
+            estimator=RandomForestRegressor(random_state=42, n_jobs=-1),
+            param_distributions=RF_PARAM_DISTRIBUTIONS,
+            n_iter=SEARCH_ITERATIONS,
+            scoring="neg_mean_absolute_error",
+            cv=cv,
+            random_state=42,
+            n_jobs=1,
+            refit=True,
+        ),
+    }
+    for name, search in searches.items():
+        logging.info("Tuning %s for %s (%s randomized candidates)", name, series_name, SEARCH_ITERATIONS)
+        search.fit(X_train, y_train)
+        with (output_dir / f"best_params_{name}_{series_name}.json").open("w", encoding="utf-8") as param_file:
+            json.dump(search.best_params_, param_file, indent=2, sort_keys=True)
+
+    xgb_model = searches["xgb"].best_estimator_
+    rf_model = searches["rf"].best_estimator_
 
     # Save Feature Importance for XGBoost
     xgb_importance = pd.DataFrame({
@@ -123,7 +172,6 @@ def train_series(series_name: str, data_dir: Path, output_dir: Path) -> list[dic
     predictions["pred_xgboost"] = xgb_model.predict(X_test)
     predictions["pred_rf"] = rf_model.predict(X_test)
 
-    output_dir.mkdir(parents=True, exist_ok=True)
     output_path = output_dir / f"preds_ml_{series_name}.csv"
     predictions.to_csv(output_path, index_label="Date")
     logging.info(
@@ -135,20 +183,20 @@ def train_series(series_name: str, data_dir: Path, output_dir: Path) -> list[dic
 
     # Calculate metrics for this series
     metrics = []
-    models = [("XGBoost", "pred_xgboost"), ("Random Forest", "pred_rf")]
-    for model_name, pred_col in models:
-        y_pred = predictions[pred_col]
-        mae = mean_absolute_error(y_test, y_pred)
-        rmse = np.sqrt(mean_squared_error(y_test, y_pred))
-        mase = calculate_mase(y_test, y_pred, y_train)
-
-        metrics.append({
-            "Hotel": series_name.capitalize(),
-            "Model": model_name,
-            "MAE": mae,
-            "RMSE": rmse,
-            "MASE": mase
-        })
+    model_predictions = (
+        ("XGBoost", xgb_baseline.predict(X_test), predictions["pred_xgboost"]),
+        ("Random Forest", rf_baseline.predict(X_test), predictions["pred_rf"]),
+    )
+    for model_name, baseline_pred, tuned_pred in model_predictions:
+        for tuning_status, y_pred in (("Default Baseline", baseline_pred), ("Tuned", tuned_pred)):
+            metrics.append({
+                "Hotel": series_name.capitalize(),
+                "Model": model_name,
+                "Tuning Status": tuning_status,
+                "MAE": mean_absolute_error(y_test, y_pred),
+                "RMSE": np.sqrt(mean_squared_error(y_test, y_pred)),
+                "MASE": calculate_mase(y_test, y_pred, y_train),
+            })
 
     return metrics
 
