@@ -1,0 +1,14 @@
+Feature,Importance
+f_bookings_rolling_mean_7,0.15134838
+time_idx,0.12602985
+f_bookings_rolling_mean_14,0.10176409
+f_bookings_rolling_mean_28,0.08463244
+f_day_of_week,0.07730858
+f_bookings_lag_28,0.072536916
+f_quarter,0.070874885
+f_bookings_lag_1,0.060627826
+f_bookings_lag_7,0.05648889
+f_day_of_year,0.056373287
+f_bookings_lag_14,0.055962298
+f_month,0.055766147
+f_is_weekend,0.030286415

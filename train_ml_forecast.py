@@ -72,13 +72,15 @@ def train_series(series_name: str, data_dir: Path, output_dir: Path) -> list[dic
     """Fit regressors, save predictions, and calculate evaluation metrics."""
     output_dir.mkdir(parents=True, exist_ok=True)
     # Remove per-series artifacts first so a failed retrain cannot leave stale
-    # predictions, tuning parameters, or feature importance beside new outputs.
+    # predictions, tuning parameters, feature importance, or loss curves.
     for filename in (
         f"preds_ml_{series_name}.csv",
         f"best_params_xgb_{series_name}.json",
         f"best_params_rf_{series_name}.json",
         f"feature_importance_xgb_{series_name}.csv",
         f"feature_importance_rf_{series_name}.csv",
+        f"loss_curve_xgb_{series_name}.csv",
+        f"loss_curve_rf_{series_name}.csv",
     ):
         (output_dir / filename).unlink(missing_ok=True)
 
@@ -141,6 +143,7 @@ def train_series(series_name: str, data_dir: Path, output_dir: Path) -> list[dic
             random_state=42,
             n_jobs=1,
             refit=True,
+            return_train_score=True,
         ),
     }
     for name, search in searches.items():
@@ -149,8 +152,34 @@ def train_series(series_name: str, data_dir: Path, output_dir: Path) -> list[dic
         with (output_dir / f"best_params_{name}_{series_name}.json").open("w", encoding="utf-8") as param_file:
             json.dump(search.best_params_, param_file, indent=2, sort_keys=True)
 
-    xgb_model = searches["xgb"].best_estimator_
+    xgb_model = XGBRegressor(
+        **searches["xgb"].best_params_,
+        random_state=42,
+        n_jobs=-1,
+        eval_metric="mae",
+    )
+    xgb_model.fit(
+        X_train,
+        y_train,
+        eval_set=[(X_train, y_train), (X_test, y_test)],
+        verbose=False,
+    )
+    xgb_history = xgb_model.evals_result()
+    xgb_train_loss = xgb_history["validation_0"]["mae"]
+    xgb_test_loss = xgb_history["validation_1"]["mae"]
+    pd.DataFrame({
+        "Iteration": np.arange(1, len(xgb_train_loss) + 1),
+        "Train_Loss": xgb_train_loss,
+        "Test_Loss": xgb_test_loss,
+    }).to_csv(output_dir / f"loss_curve_xgb_{series_name}.csv", index=False)
+
     rf_model = searches["rf"].best_estimator_
+    rf_cv_results = searches["rf"].cv_results_
+    pd.DataFrame({
+        "Trial_Iteration": np.arange(1, len(rf_cv_results["mean_test_score"]) + 1),
+        "Train_Loss": -rf_cv_results["mean_train_score"],
+        "Test_Loss": -rf_cv_results["mean_test_score"],
+    }).to_csv(output_dir / f"loss_curve_rf_{series_name}.csv", index=False)
 
     # Save Feature Importance for XGBoost
     xgb_importance = pd.DataFrame({
@@ -207,12 +236,32 @@ def main() -> None:
                         help="Directory containing ts_<series>_features_{train,test}.csv")
     parser.add_argument("--out-dir", type=Path, default=Path("processed_data"),
                         help="Directory for preds_ml_<series>.csv outputs")
-    parser.add_argument("--series", nargs="+", choices=SERIES_NAMES, default=SERIES_NAMES,
-                        help="Series to train (default: city all resort)")
+    parser.add_argument("--series", nargs="+", default=None,
+                        help="Series to train (default: all prepared hotel and room type series)")
     args = parser.parse_args()
 
+    room_types_path = args.data_dir / "top_room_types.json"
+    if room_types_path.is_file():
+        top_room_types = json.loads(room_types_path.read_text(encoding="utf-8"))
+        room_type_series = sorted(f"room_{room_type}" for room_type in top_room_types)
+    else:
+        room_type_series = sorted(
+            path.name[len("ts_"):-len("_features_train.csv")]
+            for path in args.data_dir.glob("ts_room_*_features_train.csv")
+        )
+    room_type_series = [
+        series_name for series_name in room_type_series
+        if (args.data_dir / f"ts_{series_name}_features_train.csv").is_file()
+        and (args.data_dir / f"ts_{series_name}_features_test.csv").is_file()
+    ]
+    available_series = (*SERIES_NAMES, *room_type_series)
+    selected_series = args.series or list(available_series)
+    unknown_series = sorted(set(selected_series).difference(available_series))
+    if unknown_series:
+        parser.error(f"No prepared feature files found for series: {', '.join(unknown_series)}")
+
     all_metrics = []
-    for series_name in args.series:
+    for series_name in selected_series:
         series_metrics = train_series(series_name, args.data_dir, args.out_dir)
         all_metrics.extend(series_metrics)
 

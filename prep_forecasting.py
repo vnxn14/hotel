@@ -1,9 +1,11 @@
 """Prepare daily hotel booking targets and forecasting features.
 
 The input is the shared cleaned booking dataset produced by
-``shared_preprocessing.py``. One feature CSV is written per hotel.
+``shared_preprocessing.py``. Feature CSVs are written for each hotel and the
+three most frequently reserved room types.
 """
 import argparse
+import json
 import logging
 import os
 
@@ -50,6 +52,55 @@ def build_series(df: pd.DataFrame, hotel: str | None = None) -> pd.DataFrame:
     series = series.reindex(full_dates, fill_value=0)
     series[["y_bookings", "y_room_nights"]] = series[["y_bookings", "y_room_nights"]].fillna(0)
     series[["y_bookings", "y_room_nights"]] = series[["y_bookings", "y_room_nights"]].astype("int64")
+    return series
+
+
+def find_top_room_types(df: pd.DataFrame, top_n: int = 3) -> list[str]:
+    """Return the most frequently reserved room types in the cleaned bookings."""
+    if "reserved_room_type" not in df.columns:
+        raise ValueError("Input CSV is missing required column 'reserved_room_type'")
+    return (
+        df["reserved_room_type"]
+        .dropna()
+        .astype(str)
+        .value_counts()
+        .head(top_n)
+        .index
+        .tolist()
+    )
+
+
+def build_room_type_series(df: pd.DataFrame, room_type: str) -> pd.DataFrame:
+    """Aggregate bookings and room nights by date for one reserved room type."""
+    required = {"arrival_date", "reserved_room_type", "total_stay_nights"}
+    missing = required.difference(df.columns)
+    if missing:
+        raise ValueError(f"Missing required columns: {sorted(missing)}")
+
+    room_df = df[["arrival_date", "reserved_room_type", "total_stay_nights"]].copy()
+    room_df["arrival_date"] = pd.to_datetime(room_df["arrival_date"], errors="coerce")
+    room_df = room_df.dropna(subset=["arrival_date", "reserved_room_type"])
+    if room_df.empty:
+        raise ValueError("No valid room type bookings or arrival dates found")
+    room_df["reserved_room_type"] = room_df["reserved_room_type"].astype(str)
+    grouped = room_df.groupby(["arrival_date", "reserved_room_type"]).agg(
+        y_bookings=("total_stay_nights", "size"),
+        y_room_nights=("total_stay_nights", "sum"),
+    )
+    if str(room_type) not in grouped.index.get_level_values("reserved_room_type"):
+        raise ValueError(f"No bookings found for reserved room type '{room_type}'")
+    series = grouped.xs(str(room_type), level="reserved_room_type").sort_index()
+
+    # Keep each room type on a shared date range so their chronological splits
+    # line up for weekly demand-mix comparisons.
+    full_dates = pd.date_range(
+        room_df["arrival_date"].min(),
+        room_df["arrival_date"].max(),
+        freq="D",
+        name="arrival_date",
+    )
+    series = series.reindex(full_dates, fill_value=0)
+    series[["y_bookings", "y_room_nights"]] = series[["y_bookings", "y_room_nights"]].fillna(0).astype("int64")
     return series
 
 
@@ -119,6 +170,22 @@ def main() -> None:
         split_and_save(features, slug, args.out_dir)
         
         logging.info("Processed %s (%s rows, %s columns)", path, len(features), len(features.columns))
+
+    top_room_types = find_top_room_types(df)
+    with open(os.path.join(args.out_dir, "top_room_types.json"), "w", encoding="utf-8") as room_types_file:
+        json.dump(top_room_types, room_types_file, indent=2)
+    for room_type in top_room_types:
+        slug = f"room_{room_type}"
+        features = make_features(build_room_type_series(df, room_type))
+        path = os.path.join(args.out_dir, f"forecasting_{slug}.csv")
+        features.to_csv(path, index_label="arrival_date")
+        split_and_save(features, slug, args.out_dir)
+        logging.info(
+            "Processed room type %s (%s rows, %s columns)",
+            room_type,
+            len(features),
+            len(features.columns),
+        )
 
 
 if __name__ == "__main__":

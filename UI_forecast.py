@@ -31,11 +31,30 @@ CLASSICAL_DIR = BASE_DIR / "outputs" / "forecasting_classical"
 def load_dashboard_data() -> dict:
     """Load ML, classical-forecast, historical, and dashboard CSV files."""
     out_dir = PROCESSED_DIR
-    
+
     # Load ML Predictions
     preds_city = pd.read_csv(out_dir / "preds_ml_city.csv", parse_dates=["Date"])
     preds_resort = pd.read_csv(out_dir / "preds_ml_resort.csv", parse_dates=["Date"])
     preds_all = pd.read_csv(out_dir / "preds_ml_all.csv", parse_dates=["Date"])
+
+    room_types_path = out_dir / "top_room_types.json"
+    if room_types_path.is_file():
+        try:
+            room_types = json.loads(room_types_path.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError):
+            room_types = []
+    else:
+        room_types = []
+    if not room_types:
+        room_types = sorted(
+            path.stem.removeprefix("preds_ml_room_")
+            for path in out_dir.glob("preds_ml_room_*.csv")
+        )[:3]
+    room_type_predictions = {}
+    for room_type in room_types:
+        prediction_path = out_dir / f"preds_ml_room_{room_type}.csv"
+        if prediction_path.is_file():
+            room_type_predictions[room_type] = pd.read_csv(prediction_path, parse_dates=["Date"])
 
     # Classical results are long-form (one row per date and model); pivot them
     # into columns so they can share the dashboard's weekly chart.
@@ -52,15 +71,15 @@ def load_dashboard_data() -> dict:
             "sarimax": pd.read_csv(coefficient_path) if coefficient_path.is_file() else pd.DataFrame(),
             "prophet": pd.read_csv(component_path, parse_dates=["date"]) if component_path.is_file() else pd.DataFrame(),
         }
-    
+
     # Load Historical Training Data (standardizing the date column name to 'Date')
     train_city = pd.read_csv(out_dir / "ts_city_features_train.csv", parse_dates=["arrival_date"])
     train_resort = pd.read_csv(out_dir / "ts_resort_features_train.csv", parse_dates=["arrival_date"])
     train_all = pd.read_csv(out_dir / "ts_all_features_train.csv", parse_dates=["arrival_date"])
-    
+
     for df in [train_city, train_resort, train_all]:
         df.rename(columns={"arrival_date": "Date"}, inplace=True)
-    
+
     # Load Aggregated Tables
     eda_month = pd.read_csv(out_dir / "dashboard_eda_month.csv")
     eda_weekday = pd.read_csv(out_dir / "dashboard_eda_weekday.csv")
@@ -75,17 +94,18 @@ def load_dashboard_data() -> dict:
     metrics = pd.concat([ml_metrics, classical_metrics], ignore_index=True)
     diagnostics_path = CLASSICAL_DIR / "diagnostics.txt"
     classical_diagnostics = diagnostics_path.read_text(encoding="utf-8") if diagnostics_path.is_file() else ""
-    
+
     return {
-        "preds_city": preds_city, 
+        "preds_city": preds_city,
         "preds_resort": preds_resort,
         "preds_all": preds_all,
+        "room_type_predictions": room_type_predictions,
         "classical_forecasts": classical_forecasts,
         "classical_interpretation": classical_interpretation,
-        "train_city": train_city, 
+        "train_city": train_city,
         "train_resort": train_resort,
         "train_all": train_all,
-        "eda_month": eda_month, 
+        "eda_month": eda_month,
         "eda_weekday": eda_weekday,
         "staffing_plan": staffing_plan,
         "metrics": metrics,
@@ -105,312 +125,500 @@ except Exception as e:
 # ==========================================
 # 3. UI CONTROLS & STATE
 # ==========================================
-st.title("Demand Forecast & Decision Support")
+tab1, tab2 = st.tabs(["Hotel Demand Forecast", "Room Type Forecast"])
 
-# Control Panel
-ctrl_col1, ctrl_col2 = st.columns(2)
-with ctrl_col1:
-    hotel_choice = st.radio("Select Hotel View", ["City", "Resort", "All"], horizontal=True)
-with ctrl_col2:
-    model_choice = st.selectbox(
-        "Select Forecast Model", 
-        ["Random Forest", "XGBoost", "Seasonal Naive (weekly)", "SARIMAX", "Prophet", "All Models"]
-    )
+with tab1:
+    st.title("Demand Forecast & Decision Support")
 
-# Retrieve selected data
-hotel_key = hotel_choice.lower()
-df_hist = data[f"train_{hotel_key}"]
-df_ml_pred = data[f"preds_{hotel_key}"]
-df_classical_pred = data["classical_forecasts"]
-df_classical_pred = df_classical_pred[df_classical_pred["hotel_key"] == hotel_key].drop(columns="hotel_key")
-df_pred = df_ml_pred.merge(df_classical_pred, on="Date", how="outer")
-
-# Map dropdown selections to dataset columns
-model_col_map = {
-    "Random Forest": "pred_rf",
-    "XGBoost": "pred_xgboost",
-    "Seasonal Naive (weekly)": "Seasonal Naive (weekly)",
-    "SARIMAX": "SARIMAX",
-    "Prophet": "Prophet",
-}
-
-# ==========================================
-# 4. BUSINESS LOGIC (RECOMMENDATIONS)
-# ==========================================
-def generate_recommendation(forecast_value: float, historical_median: float) -> str:
-    """Returns HTML formatted action items based on forecast deviation from the median."""
-    if historical_median == 0:
-        return "Insufficient data for recommendation."
-
-    diff_pct = ((forecast_value - historical_median) / historical_median) * 100
-    
-    if diff_pct > 15:
-        return (f"🔥 HIGH DEMAND ALERT (+{diff_pct:.1f}%):<br>"
-                "- Raise room prices (Dynamic Pricing)<br>"
-                "- Tighten booking rules (Min-stay reqs)<br>"
-                "- Add extra staff shifts<br>"
-                "- Order extra supplies/linens")
-    
-    elif diff_pct < -15:
-        return (f"❄️ LOW DEMAND ALERT ({diff_pct:.1f}%):<br>"
-                "- Lower prices & run promotions<br>"
-                "- Boost targeted marketing ads<br>"
-                "- Reduce labor costs/shifts<br>"
-                "- Delay non-urgent spending")
-    
-    else:
-        return (f"✅ NORMAL DEMAND ({diff_pct:.1f}%):<br>"
-                "- Standard pricing & staffing levels<br>"
-                "- Proceed with regular operations")
-
-# ==========================================
-# 5. DATA PREPARATION (WEEKLY AGGREGATION)
-# ==========================================
-# Aggregate to weekly numbers for the main line chart
-hist_weekly = df_hist.set_index("Date")["y_bookings"].resample("W-SUN").sum().reset_index()
-pred_weekly = df_pred.set_index("Date").resample("W-SUN").sum().reset_index()
-
-# Calculate the weekly historical median to drive the recommendation system
-hist_weekly_median = df_hist["y_bookings"].median() * 7 
-
-# ==========================================
-# 6. MAIN CHART: FORECAST VISUALIZATION
-# ==========================================
-st.subheader(f"Weekly Booking Demand ({hotel_choice} Hotel) - {model_choice}")
-
-fig_forecast = go.Figure()
-
-# Plot: Historical Baseline
-fig_forecast.add_trace(go.Scatter(
-    x=hist_weekly["Date"], 
-    y=hist_weekly["y_bookings"], 
-    mode="lines", 
-    name="Historical History", 
-    line=dict(color="white")
-))
-
-# Plot: Forecast Line(s)
-if model_choice == "All Models":
-    models_to_plot = {
-        "Random Forest": {"column": "pred_rf", "color": "#00d2b4"},
-        "XGBoost": {"column": "pred_xgboost", "color": "#ff6b6b"},
-        "Seasonal Naive (weekly)": {"column": "Seasonal Naive (weekly)", "color": "#5dade2"},
-        "SARIMAX": {"column": "SARIMAX", "color": "#58d68d"},
-        "Prophet": {"column": "Prophet", "color": "#ec7063"},
-    }
-    last_hist_date = hist_weekly["Date"].iloc[-1]
-    last_hist_value = hist_weekly["y_bookings"].iloc[-1]
-    
-    for name, model in models_to_plot.items():
-        col_name = model["column"]
-        
-        # Generate recommendations for this specific model
-        recommendations = pred_weekly[col_name].apply(
-            lambda x: generate_recommendation(x, hist_weekly_median)
+    # Control Panel
+    ctrl_col1, ctrl_col2 = st.columns(2)
+    with ctrl_col1:
+        hotel_choice = st.radio("Select Hotel View", ["City", "Resort", "All"], horizontal=True)
+    with ctrl_col2:
+        model_choice = st.selectbox(
+            "Select Forecast Model",
+            ["Random Forest", "XGBoost", "Seasonal Naive (weekly)", "SARIMAX", "Prophet", "All Models"]
         )
-        
-        fig_forecast.add_trace(go.Scatter(
-            # Start from the last historical observation so both forecasts visibly
-            # branch off the same baseline point.
-            x=pd.concat([pd.Series([last_hist_date]), pred_weekly["Date"]], ignore_index=True),
-            y=pd.concat([pd.Series([last_hist_value]), pred_weekly[col_name]], ignore_index=True),
-            mode="lines", 
-            name=f"Forecast ({name})", 
-            line=dict(color=model["color"], dash="dash"),
-            hovertemplate=f"<b>Week:</b> %{{x}}<br><b>{name}:</b> %{{y:.0f}} bookings<br><br>%{{customdata}}<extra></extra>",
-            customdata=["Historical baseline"] + recommendations.tolist(),
-            showlegend=True
-        ))
-else:
-    selected_col = model_col_map[model_choice]
-    
-    # Generate recommendations for the single selected model
-    pred_weekly["Recommendation"] = pred_weekly[selected_col].apply(
-        lambda x: generate_recommendation(x, hist_weekly_median)
-    )
-    
+
+    # Retrieve selected data
+    hotel_key = hotel_choice.lower()
+    df_hist = data[f"train_{hotel_key}"]
+    df_ml_pred = data[f"preds_{hotel_key}"]
+    df_classical_pred = data["classical_forecasts"]
+    df_classical_pred = df_classical_pred[df_classical_pred["hotel_key"] == hotel_key].drop(columns="hotel_key")
+    df_pred = df_ml_pred.merge(df_classical_pred, on="Date", how="outer")
+
+    # Map dropdown selections to dataset columns
+    model_col_map = {
+        "Random Forest": "pred_rf",
+        "XGBoost": "pred_xgboost",
+        "Seasonal Naive (weekly)": "Seasonal Naive (weekly)",
+        "SARIMAX": "SARIMAX",
+        "Prophet": "Prophet",
+    }
+
+    # ==========================================
+    # 4. BUSINESS LOGIC (RECOMMENDATIONS)
+    # ==========================================
+    def generate_recommendation(forecast_value: float, historical_median: float) -> str:
+        """Returns HTML formatted action items based on forecast deviation from the median."""
+        if historical_median == 0:
+            return "Insufficient data for recommendation."
+
+        diff_pct = ((forecast_value - historical_median) / historical_median) * 100
+
+        if diff_pct > 15:
+            return (f"🔥 HIGH DEMAND ALERT (+{diff_pct:.1f}%):<br>"
+                    "- Raise room prices (Dynamic Pricing)<br>"
+                    "- Tighten booking rules (Min-stay reqs)<br>"
+                    "- Add extra staff shifts<br>"
+                    "- Order extra supplies/linens")
+
+        elif diff_pct < -15:
+            return (f"❄️ LOW DEMAND ALERT ({diff_pct:.1f}%):<br>"
+                    "- Lower prices & run promotions<br>"
+                    "- Boost targeted marketing ads<br>"
+                    "- Reduce labor costs/shifts<br>"
+                    "- Delay non-urgent spending")
+
+        else:
+            return (f"✅ NORMAL DEMAND ({diff_pct:.1f}%):<br>"
+                    "- Standard pricing & staffing levels<br>"
+                    "- Proceed with regular operations")
+
+    # ==========================================
+    # 5. DATA PREPARATION (WEEKLY AGGREGATION)
+    # ==========================================
+    # Aggregate to weekly numbers for the main line chart
+    hist_weekly = df_hist.set_index("Date")["y_bookings"].resample("W-SUN").sum().reset_index()
+    pred_weekly = df_pred.set_index("Date").resample("W-SUN").sum().reset_index()
+
+    # Calculate the weekly historical median to drive the recommendation system
+    hist_weekly_median = df_hist["y_bookings"].median() * 7
+
+    # ==========================================
+    # 6. MAIN CHART: FORECAST VISUALIZATION
+    # ==========================================
+    st.subheader(f"Weekly Booking Demand ({hotel_choice} Hotel) - {model_choice}")
+
+    fig_forecast = go.Figure()
+
+    # Plot: Historical Baseline
     fig_forecast.add_trace(go.Scatter(
-        x=pred_weekly["Date"], 
-        y=pred_weekly[selected_col], 
-        mode="lines", 
-        name="Forecast", 
-        line=dict(color="#00d2b4", dash="dash"),
-        hovertemplate="<b>Week:</b> %{x}<br><b>Forecast:</b> %{y:.0f} bookings<br><br>%{customdata}<extra></extra>",
-        customdata=pred_weekly["Recommendation"]
+        x=hist_weekly["Date"],
+        y=hist_weekly["y_bookings"],
+        mode="lines",
+        name="Historical History",
+        line=dict(color="white")
     ))
 
-# Chart Styling
-fig_forecast.update_layout(
-    plot_bgcolor="#162127", 
-    paper_bgcolor="#162127", 
-    font_color="white",
-    legend=dict(font=dict(color="#FFFFFF")),
-    hovermode="x unified", 
-    height=400, 
-    margin=dict(l=0, r=0, t=30, b=0)
-)
-st.plotly_chart(fig_forecast, width="stretch")
+    # Plot: Forecast Line(s)
+    if model_choice == "All Models":
+        models_to_plot = {
+            "Random Forest": {"column": "pred_rf", "color": "#00d2b4"},
+            "XGBoost": {"column": "pred_xgboost", "color": "#ff6b6b"},
+            "Seasonal Naive (weekly)": {"column": "Seasonal Naive (weekly)", "color": "#5dade2"},
+            "SARIMAX": {"column": "SARIMAX", "color": "#58d68d"},
+            "Prophet": {"column": "Prophet", "color": "#ec7063"},
+        }
+        last_hist_date = hist_weekly["Date"].iloc[-1]
+        last_hist_value = hist_weekly["y_bookings"].iloc[-1]
 
-# ==========================================
-# 7. LOWER DASHBOARD WIDGETS
-# ==========================================
-row1_col1, row1_col2 = st.columns(2)
+        for name, model in models_to_plot.items():
+            col_name = model["column"]
 
-with row1_col1:
-    st.markdown("#### Before vs. After: Compare forecast models")
-    hotel_metrics = data["metrics"][data["metrics"]["Hotel"] == hotel_choice]
-    if "Tuning Status" in hotel_metrics.columns:
-        status_order = {"Default Baseline": 0, "Tuned": 1, "Classical": 2}
-        hotel_metrics = hotel_metrics.assign(
-            _status_order=hotel_metrics["Tuning Status"].map(status_order).fillna(3)
-        ).sort_values(["Model", "_status_order"]).drop(columns="_status_order")
-    st.dataframe(hotel_metrics, hide_index=True, width="stretch")
-
-    
-    with st.expander("View Model Optimization & Feature Importance 🛠️"):
-        st.markdown("### Hyperparameter Tuning")
-        for model_label, model_key in (("XGBoost", "xgb"), ("Random Forest", "rf")):
-            params_path = PROCESSED_DIR / f"best_params_{model_key}_{hotel_key}.json"
-            st.markdown(f"**{model_label} optimal parameters**")
-            if params_path.is_file():
-                try:
-                    st.json(json.loads(params_path.read_text(encoding="utf-8")))
-                except (OSError, json.JSONDecodeError) as exc:
-                    st.info(f"(Model not yet tuned): could not read parameter file ({exc}).")
-            else:
-                st.info("(Model not yet tuned)")
-
-        st.markdown("##### SARIMAX Tuning")
-        sarimax_line = next(
-            (line for line in data["classical_diagnostics"].splitlines()
-             if line.startswith(f"[{hotel_key}] SARIMAX tuned")),
-            None,
-        )
-        if sarimax_line:
-            selected_orders = sarimax_line.split(": ", 1)[-1].split("; validation", 1)[0]
-            validation_summary = sarimax_line.split("; validation ", 1)[-1]
-            st.markdown(f"**Selected SARIMAX order:** `{selected_orders}`")
-            st.markdown("**Additional seasonal feature:** `Fourier K=3` (yearly pattern)")
-            st.caption(f"Selected by two expanding 14-day walk-forward folds. {validation_summary}.")
-        else:
-            st.info("Run forecast_classical.py to generate the SARIMAX tuning details.")
-
-        st.markdown("##### Prophet Tuning")
-        prophet_line = next(
-            (line for line in data["classical_diagnostics"].splitlines()
-             if line.startswith(f"[{hotel_key}] Prophet tuned")),
-            None,
-        )
-        if prophet_line:
-            selected_params = prophet_line.split("MAE: ", 1)[-1].split("; validation", 1)[0]
-            validation_mae = prophet_line.split("; validation MAE ", 1)[-1]
-            st.markdown(f"**Selected settings:** `{selected_params}`")
-            st.caption(
-                "Weekly seasonality enabled; yearly seasonality disabled. "
-                f"Selected by two expanding 7-day walk-forward folds; validation MAE {validation_mae}."
+            # Generate recommendations for this specific model
+            recommendations = pred_weekly[col_name].apply(
+                lambda x: generate_recommendation(x, hist_weekly_median)
             )
-        else:
-            st.info("Run forecast_classical.py to generate the Prophet tuning details.")
-        
-        st.markdown("### Feature Importance (Top 10)")
-        imp_col1, imp_col2 = st.columns(2)
-        
-        # XGBoost Chart
-        xgb_imp_path = PROCESSED_DIR / f"feature_importance_xgb_{hotel_key}.csv"
-        if os.path.exists(xgb_imp_path):
-            df_xgb = pd.read_csv(xgb_imp_path).head(10)
-            with imp_col1:
-                st.markdown("**XGBoost**")
-                fig_xgb = px.bar(df_xgb, x="Importance", y="Feature", orientation='h')
-                fig_xgb.update_layout(plot_bgcolor="#162127", paper_bgcolor="#162127", font_color="white", height=300, margin=dict(l=0, r=0, t=0, b=0))
-                fig_xgb.update_yaxes(autorange="reversed")
-                st.plotly_chart(fig_xgb, width="stretch")
 
-        # Random Forest Chart
-        rf_imp_path = PROCESSED_DIR / f"feature_importance_rf_{hotel_key}.csv"
-        if os.path.exists(rf_imp_path):
-            df_rf = pd.read_csv(rf_imp_path).head(10)
-            with imp_col2:
-                st.markdown("**Random Forest**")
-                fig_rf = px.bar(df_rf, x="Importance", y="Feature", orientation='h')
-                fig_rf.update_layout(plot_bgcolor="#162127", paper_bgcolor="#162127", font_color="white", height=300, margin=dict(l=0, r=0, t=0, b=0))
-                fig_rf.update_yaxes(autorange="reversed")
-                st.plotly_chart(fig_rf, width="stretch")
+            fig_forecast.add_trace(go.Scatter(
+                # Start from the last historical observation so both forecasts visibly
+                # branch off the same baseline point.
+                x=pd.concat([pd.Series([last_hist_date]), pred_weekly["Date"]], ignore_index=True),
+                y=pd.concat([pd.Series([last_hist_value]), pred_weekly[col_name]], ignore_index=True),
+                mode="lines",
+                name=f"Forecast ({name})",
+                line=dict(color=model["color"], dash="dash"),
+                hovertemplate=f"<b>Week:</b> %{{x}}<br><b>{name}:</b> %{{y:.0f}} bookings<br><br>%{{customdata}}<extra></extra>",
+                customdata=["Historical baseline"] + recommendations.tolist(),
+                showlegend=True
+            ))
+    else:
+        selected_col = model_col_map[model_choice]
 
-with row1_col2:
-    st.markdown("#### Staffing plan, next 4 weeks")
-    st.caption(" front-desk per 600 bookings, 1 housekeeper per 75 room-nights.")
-    st.dataframe(data["staffing_plan"], hide_index=True, width="stretch")
+        # Generate recommendations for the single selected model
+        pred_weekly["Recommendation"] = pred_weekly[selected_col].apply(
+            lambda x: generate_recommendation(x, hist_weekly_median)
+        )
 
-    with st.expander("View Classical Model Interpretation 📈"):
-        classical_actuals = pd.read_csv(CLASSICAL_DIR / "forecasts.csv", parse_dates=["date"])
-        naive = classical_actuals[
-            (classical_actuals["key"] == hotel_key)
-            & (classical_actuals["model"] == "Seasonal Naive (weekly)")
+        fig_forecast.add_trace(go.Scatter(
+            x=pred_weekly["Date"],
+            y=pred_weekly[selected_col],
+            mode="lines",
+            name="Forecast",
+            line=dict(color="#00d2b4", dash="dash"),
+            hovertemplate="<b>Week:</b> %{x}<br><b>Forecast:</b> %{y:.0f} bookings<br><br>%{customdata}<extra></extra>",
+            customdata=pred_weekly["Recommendation"]
+        ))
+
+    # Chart Styling
+    fig_forecast.update_layout(
+        plot_bgcolor="#162127",
+        paper_bgcolor="#162127",
+        font_color="white",
+        legend=dict(font=dict(color="#FFFFFF")),
+        hovermode="x unified",
+        height=400,
+        margin=dict(l=0, r=0, t=30, b=0)
+    )
+    st.plotly_chart(fig_forecast, width="stretch")
+
+    # ==========================================
+    # 7. LOWER DASHBOARD WIDGETS
+    # ==========================================
+    row1_col1, row1_col2 = st.columns(2)
+
+    with row1_col1:
+        st.markdown("#### Compare forecast models")
+        hotel_metrics = data["metrics"]
+        hotel_metrics = hotel_metrics[
+            ~hotel_metrics["Hotel"].astype(str).str.contains("Room", case=False, na=False)
         ]
-        if not naive.empty:
-            st.markdown("**Weekly Seasonal Naive: actual vs. lag-7 forecast**")
-            fig_naive = px.scatter(
-                naive, x="y_true", y="yhat",
-                labels={"y_true": "Actual bookings/day", "yhat": "7-day-lag forecast"},
-            )
-            upper = max(naive["y_true"].max(), naive["yhat"].max())
-            fig_naive.add_shape(type="line", x0=0, y0=0, x1=upper, y1=upper,
-                                line=dict(dash="dash", color="gray"))
-            fig_naive.update_layout(plot_bgcolor="#162127", paper_bgcolor="#162127",
-                                    font_color="white", height=300)
-            st.plotly_chart(fig_naive, width="stretch")
+        hotel_metrics = hotel_metrics[hotel_metrics["Hotel"] == hotel_choice]
+        if "Tuning Status" in hotel_metrics.columns:
+            status_order = {"Default Baseline": 0, "Tuned": 1, "Classical": 2}
+            hotel_metrics = hotel_metrics.assign(
+                _status_order=hotel_metrics["Tuning Status"].map(status_order).fillna(3)
+            ).sort_values(["Model", "_status_order"]).drop(columns="_status_order")
+            hotel_metrics = hotel_metrics[hotel_metrics["Tuning Status"] != "Default Baseline"]
+            hotel_metrics = hotel_metrics.drop(columns="Tuning Status")
+        st.dataframe(hotel_metrics, hide_index=True, width="stretch")
 
-        interpretation = data["classical_interpretation"][hotel_key]
-        coefficients = interpretation["sarimax"]
-        prophet_parts = interpretation["prophet"]
-        st.markdown("**SARIMAX yearly Fourier coefficients**")
-        if not coefficients.empty:
-            fig_coef = px.bar(
-                coefficients, x="coefficient", y="term", orientation="h",
-                error_x=coefficients["upper"] - coefficients["coefficient"],
-                error_x_minus=coefficients["coefficient"] - coefficients["lower"],
-                labels={"coefficient": "Estimated effect", "term": "Fourier term"},
-            )
-            fig_coef.update_layout(plot_bgcolor="#162127", paper_bgcolor="#162127",
-                                   font_color="white", height=300)
-            st.plotly_chart(fig_coef, width="stretch")
+
+    with row1_col2:
+        st.markdown("#### Staffing plan, next 4 weeks")
+        st.caption(" front-desk per 600 bookings, 1 housekeeper per 75 room-nights.")
+        st.dataframe(data["staffing_plan"], hide_index=True, width="stretch")
+
+    st.subheader("Model Optimization & Feature Importance")
+    st.markdown("### Before vs. After Tuning Performance")
+    selected_tuning_model = st.selectbox(
+        "Select Model for Tuning Comparison",
+        ["XGBoost", "Random Forest"],
+    )
+    loss_curve_files = {
+        "XGBoost": f"loss_curve_xgb_{hotel_key}.csv",
+        "Random Forest": f"loss_curve_rf_{hotel_key}.csv",
+    }
+    loss_curve_path = PROCESSED_DIR / loss_curve_files[selected_tuning_model]
+    if loss_curve_path.is_file():
+        loss_curve = pd.read_csv(loss_curve_path)
+        iteration_column = "Iteration" if "Iteration" in loss_curve.columns else "Trial_Iteration"
+        loss_curve = loss_curve.rename(columns={
+            iteration_column: "Iteration",
+            "Train_Loss": "Train Loss",
+            "Test_Loss": "Test Loss",
+        })
+        loss_curve_long = loss_curve.melt(
+            id_vars="Iteration",
+            value_vars=["Train Loss", "Test Loss"],
+            var_name="Loss Type",
+            value_name="Loss",
+        )
+        fig_loss = px.line(
+            loss_curve_long,
+            x="Iteration",
+            y="Loss",
+            color="Loss Type",
+            markers=True,
+            labels={"Iteration": "Iteration / Trial", "Loss": "MAE Loss"},
+        )
+        fig_loss.update_layout(
+            plot_bgcolor="#162127",
+            paper_bgcolor="#162127",
+            font_color="white",
+            height=420,
+            margin=dict(l=10, r=10, t=30, b=10),
+        )
+        st.plotly_chart(fig_loss, width="stretch")
+    else:
+        st.info(f"Loss curve is not available yet. Run train_ml_forecast.py to create {loss_curve_path.name}.")
+
+    st.markdown("### Hyperparameter Tuning")
+    for model_label, model_key in (("XGBoost", "xgb"), ("Random Forest", "rf")):
+        params_path = PROCESSED_DIR / f"best_params_{model_key}_{hotel_key}.json"
+        st.markdown(f"**{model_label} optimal parameters**")
+        if params_path.is_file():
+            try:
+                params = json.loads(params_path.read_text(encoding="utf-8"))
+                params_table = pd.DataFrame(
+                    [
+                        {
+                            "Hyperparameter": parameter,
+                            "Optimal Tuned Value": (
+                                json.dumps(value) if isinstance(value, (dict, list)) else value
+                            ),
+                        }
+                        for parameter, value in sorted(params.items())
+                    ],
+                    columns=["Hyperparameter", "Optimal Tuned Value"],
+                )
+
+                params_table["Optimal Tuned Value"] = params_table["Optimal Tuned Value"].astype(str)
+                
+                st.dataframe(params_table, hide_index=True, width="stretch")
+            except (OSError, json.JSONDecodeError, AttributeError) as exc:
+                st.info(f"(Model not yet tuned): could not read parameter file ({exc}).")
         else:
-            st.info("Run forecast_classical.py to save SARIMAX coefficients.")
+            st.info("(Model not yet tuned)")
 
-        st.markdown("**Prophet trend and weekly components**")
-        if not prophet_parts.empty:
-            fig_parts = px.line(
-                prophet_parts, x="date", y=["trend", "weekly"],
-                labels={"date": "Date", "value": "Bookings", "variable": "Component"},
+    st.markdown("##### SARIMAX Tuning")
+    sarimax_line = next(
+        (line for line in data["classical_diagnostics"].splitlines()
+         if line.startswith(f"[{hotel_key}] SARIMAX tuned")),
+        None,
+    )
+    if sarimax_line:
+        selected_orders = sarimax_line.split(": ", 1)[-1].split("; validation", 1)[0]
+        validation_summary = sarimax_line.split("; validation ", 1)[-1]
+        st.markdown(f"**Selected SARIMAX order:** `{selected_orders}`")
+        st.markdown("**Additional seasonal feature:** `Fourier K=3` (yearly pattern)")
+        st.caption(f"Selected by two expanding 14-day walk-forward folds. {validation_summary}.")
+    else:
+        st.info("Run forecast_classical.py to generate the SARIMAX tuning details.")
+
+    st.markdown("##### Prophet Tuning")
+    prophet_line = next(
+        (line for line in data["classical_diagnostics"].splitlines()
+         if line.startswith(f"[{hotel_key}] Prophet tuned")),
+        None,
+    )
+    if prophet_line:
+        selected_params = prophet_line.split("MAE: ", 1)[-1].split("; validation", 1)[0]
+        validation_mae = prophet_line.split("; validation MAE ", 1)[-1]
+        st.markdown(f"**Selected settings:** `{selected_params}`")
+        st.caption(
+            "Weekly seasonality enabled; yearly seasonality disabled. "
+            f"Selected by two expanding 7-day walk-forward folds; validation MAE {validation_mae}."
+        )
+    else:
+        st.info("Run forecast_classical.py to generate the Prophet tuning details.")
+
+    st.markdown("### Feature Importance (Top 10)")
+    imp_col1, imp_col2 = st.columns(2)
+
+    # XGBoost Chart
+    xgb_imp_path = PROCESSED_DIR / f"feature_importance_xgb_{hotel_key}.csv"
+    if os.path.exists(xgb_imp_path):
+        df_xgb = pd.read_csv(xgb_imp_path).head(10)
+        with imp_col1:
+            st.markdown("**XGBoost**")
+            fig_xgb = px.bar(df_xgb, x="Importance", y="Feature", orientation='h')
+            fig_xgb.update_layout(plot_bgcolor="#162127", paper_bgcolor="#162127", font_color="white", height=300, margin=dict(l=0, r=0, t=0, b=0))
+            fig_xgb.update_yaxes(autorange="reversed")
+            st.plotly_chart(fig_xgb, width="stretch")
+
+    # Random Forest Chart
+    rf_imp_path = PROCESSED_DIR / f"feature_importance_rf_{hotel_key}.csv"
+    if os.path.exists(rf_imp_path):
+        df_rf = pd.read_csv(rf_imp_path).head(10)
+        with imp_col2:
+            st.markdown("**Random Forest**")
+            fig_rf = px.bar(df_rf, x="Importance", y="Feature", orientation='h')
+            fig_rf.update_layout(plot_bgcolor="#162127", paper_bgcolor="#162127", font_color="white", height=300, margin=dict(l=0, r=0, t=0, b=0))
+            fig_rf.update_yaxes(autorange="reversed")
+            st.plotly_chart(fig_rf, width="stretch")
+
+    st.subheader("Classical Model Interpretation")
+    classical_actuals = pd.read_csv(CLASSICAL_DIR / "forecasts.csv", parse_dates=["date"])
+    naive = classical_actuals[
+        (classical_actuals["key"] == hotel_key)
+        & (classical_actuals["model"] == "Seasonal Naive (weekly)")
+    ]
+    if not naive.empty:
+        st.markdown("**Weekly Seasonal Naive: actual vs. lag-7 forecast**")
+        fig_naive = px.scatter(
+            naive, x="y_true", y="yhat",
+            labels={"y_true": "Actual bookings/day", "yhat": "7-day-lag forecast"},
+        )
+        upper = max(naive["y_true"].max(), naive["yhat"].max())
+        fig_naive.add_shape(type="line", x0=0, y0=0, x1=upper, y1=upper,
+                            line=dict(dash="dash", color="gray"))
+        fig_naive.update_layout(plot_bgcolor="#162127", paper_bgcolor="#162127",
+                                font_color="white", height=300)
+        st.plotly_chart(fig_naive, width="stretch")
+
+    interpretation = data["classical_interpretation"][hotel_key]
+    coefficients = interpretation["sarimax"]
+    prophet_parts = interpretation["prophet"]
+    st.markdown("**SARIMAX yearly Fourier coefficients**")
+    if not coefficients.empty:
+        fig_coef = px.bar(
+            coefficients, x="coefficient", y="term", orientation="h",
+            error_x=coefficients["upper"] - coefficients["coefficient"],
+            error_x_minus=coefficients["coefficient"] - coefficients["lower"],
+            labels={"coefficient": "Estimated effect", "term": "Fourier term"},
+        )
+        fig_coef.update_layout(plot_bgcolor="#162127", paper_bgcolor="#162127",
+                               font_color="white", height=300)
+        st.plotly_chart(fig_coef, width="stretch")
+    else:
+        st.info("Run forecast_classical.py to save SARIMAX coefficients.")
+
+    st.markdown("**Prophet trend and weekly components**")
+    if not prophet_parts.empty:
+        fig_parts = px.line(
+            prophet_parts, x="date", y=["trend", "weekly"],
+            labels={"date": "Date", "value": "Bookings", "variable": "Component"},
+        )
+        fig_parts.update_layout(plot_bgcolor="#162127", paper_bgcolor="#162127",
+                               font_color="white", height=300)
+        st.plotly_chart(fig_parts, width="stretch")
+    else:
+        st.info("Run forecast_classical.py to save Prophet components.")
+
+    row2_col1, row2_col2 = st.columns(2)
+
+    # Common chart layout settings
+    chart_layout = dict(
+        plot_bgcolor="#162127",
+        paper_bgcolor="#162127",
+        font_color="white",
+        margin=dict(l=0, r=0, t=10, b=0),
+        height=250
+    )
+
+    with row2_col1:
+        st.markdown("#### Bookings by month")
+        fig_month = px.bar(data["eda_month"], x="Month", y="Bookings")
+        fig_month.update_traces(marker_color="#00d2b4")
+        fig_month.update_layout(**chart_layout)
+        st.plotly_chart(fig_month, width="stretch")
+
+    with row2_col2:
+        st.markdown("#### Bookings by weekday")
+        fig_week = px.bar(data["eda_weekday"], x="Weekday", y="Bookings")
+        fig_week.update_traces(marker_color="#00d2b4")
+        fig_week.update_layout(**chart_layout)
+        st.plotly_chart(fig_week, width="stretch")
+
+with tab2:
+    st.title("Room Type Demand Forecast")
+    room_forecast_model = st.selectbox(
+        "Select Model for Room Type Forecast",
+        ["XGBoost", "Random Forest"],
+    )
+    room_prediction_column = {
+        "XGBoost": "pred_xgboost",
+        "Random Forest": "pred_rf",
+    }[room_forecast_model]
+    room_type_predictions = data["room_type_predictions"]
+    available_room_predictions = {
+        room_type: frame
+        for room_type, frame in room_type_predictions.items()
+        if not frame.empty and {"Date", room_prediction_column}.issubset(frame.columns)
+    }
+
+    st.subheader("Predicted Demand Mix by Room Type (Next 4 Weeks)")
+    if available_room_predictions:
+        test_start = min(frame["Date"].min() for frame in available_room_predictions.values())
+        weekly_room_demand = []
+        for room_type, room_predictions in available_room_predictions.items():
+            room_frame = room_predictions[["Date", room_prediction_column]].copy()
+            room_frame["Week Number"] = ((room_frame["Date"] - test_start).dt.days // 7) + 1
+            room_frame = room_frame[room_frame["Week Number"].between(1, 4)]
+            room_weekly = (
+                room_frame.groupby("Week Number")[room_prediction_column]
+                .sum()
+                .reindex(range(1, 5), fill_value=0)
+                .rename("Predicted Volume")
+                .reset_index()
             )
-            fig_parts.update_layout(plot_bgcolor="#162127", paper_bgcolor="#162127",
-                                   font_color="white", height=300)
-            st.plotly_chart(fig_parts, width="stretch")
+            room_weekly["Week"] = room_weekly["Week Number"].map(lambda week: f"Week {week}")
+            room_weekly["Room Type"] = room_type
+            weekly_room_demand.append(room_weekly)
+
+        demand_mix = pd.concat(weekly_room_demand, ignore_index=True)
+        fig_room_mix = px.bar(
+            demand_mix,
+            x="Week",
+            y="Predicted Volume",
+            color="Room Type",
+            barmode="stack",
+            color_discrete_sequence=["#80e8d9", "#00d2b4", "#008c78"],
+            category_orders={"Week": ["Week 1", "Week 2", "Week 3", "Week 4"]},
+        )
+        fig_room_mix.update_layout(
+            plot_bgcolor="#162127",
+            paper_bgcolor="#162127",
+            font_color="white",
+            height=420,
+            margin=dict(l=10, r=10, t=30, b=10),
+        )
+        st.plotly_chart(fig_room_mix, width="stretch")
+
+        st.markdown("### 📝 Operational Suggestions")
+        room_totals = demand_mix.groupby("Room Type")["Predicted Volume"].sum().sort_values(ascending=False)
+        ranked_suggestions = (
+            ("Highest Demand", "Prioritize housekeeping schedules and hold strict pricing since this category will sell out fast."),
+            ("Moderate Demand", "Use this inventory for targeted check-in upgrades if the highest-demand room gets overbooked."),
+            ("Lowest Demand", "Run targeted promotions, discounts, or marketing campaigns to stimulate bookings for this room type."),
+        )
+        for (rank, advice), (room_type, volume) in zip(ranked_suggestions, room_totals.items()):
+            st.markdown(f"- **{rank}: Room Type {room_type}** — {advice} (4-week forecast: {volume:,.0f})")
+    else:
+        st.info("Room type forecasts are not available yet. Run prep_forecasting.py and train_ml_forecast.py.")
+        st.markdown("### 📝 Operational Suggestions")
+        st.info("Suggestions will appear after room type forecasts are available.")
+
+    st.subheader("Room Type Model Metrics")
+    metrics_path = PROCESSED_DIR / "evaluation_metrics.csv"
+    if metrics_path.is_file():
+        room_metrics = pd.read_csv(metrics_path)
+        room_metrics = room_metrics[
+            room_metrics["Hotel"].astype(str).str.contains("Room", case=False, na=False)
+            & (room_metrics["Model"] == room_forecast_model)
+        ].copy()
+        metric_columns = ["MAE", "RMSE", "MASE"]
+        required_columns = ["Hotel", "Model", "Tuning Status", *metric_columns]
+        if not room_metrics.empty and set(required_columns).issubset(room_metrics.columns):
+            room_metrics["Hotel"] = room_metrics["Hotel"].astype(str).str.replace(
+                "_", " ", regex=False
+            ).str.title()
+            status_order = {"Default Baseline": 0, "Tuned": 1}
+            room_metrics["_status_order"] = room_metrics["Tuning Status"].map(status_order).fillna(2)
+            room_metrics = room_metrics.sort_values(["Hotel", "Model", "_status_order"])
+            room_metrics["Comparison"] = room_metrics.apply(
+                lambda row: f"{row['Hotel']} - {row['Model']} ({row['Tuning Status']})",
+                axis=1,
+            )
+            room_metrics_long = room_metrics.melt(
+                id_vars=["Hotel", "Model", "Tuning Status", "Comparison"],
+                value_vars=metric_columns,
+                var_name="Metric",
+                value_name="Value",
+            )
+            fig_room_metrics = px.bar(
+                room_metrics_long,
+                x="Value",
+                y="Comparison",
+                color="Metric",
+                orientation="h",
+                barmode="group",
+                color_discrete_sequence=["#80e8d9", "#00d2b4", "#008c78"],
+                category_orders={"Metric": metric_columns},
+                labels={"Comparison": "Room Type - Model (Tuning Status)"},
+            )
+            fig_room_metrics.update_layout(
+                plot_bgcolor="#162127",
+                paper_bgcolor="#162127",
+                font_color="white",
+                height=max(420, 32 * room_metrics["Comparison"].nunique()),
+                margin=dict(l=10, r=10, t=30, b=10),
+            )
+            st.plotly_chart(fig_room_metrics, width="stretch")
         else:
-            st.info("Run forecast_classical.py to save Prophet components.")
-
-row2_col1, row2_col2 = st.columns(2)
-
-# Common chart layout settings
-chart_layout = dict(
-    plot_bgcolor="#162127", 
-    paper_bgcolor="#162127", 
-    font_color="white", 
-    margin=dict(l=0, r=0, t=10, b=0), 
-    height=250
-)
-
-with row2_col1:
-    st.markdown("#### Bookings by month")
-    fig_month = px.bar(data["eda_month"], x="Month", y="Bookings")
-    fig_month.update_traces(marker_color="#00d2b4")
-    fig_month.update_layout(**chart_layout)
-    st.plotly_chart(fig_month, width="stretch")
-
-with row2_col2:
-    st.markdown("#### Bookings by weekday")
-    fig_week = px.bar(data["eda_weekday"], x="Weekday", y="Bookings")
-    fig_week.update_traces(marker_color="#00d2b4")
-    fig_week.update_layout(**chart_layout)
-    st.plotly_chart(fig_week, width="stretch")
+            st.info("Room type metrics are not available in evaluation_metrics.csv yet.")
+    else:
+        st.info("Run train_ml_forecast.py to create evaluation_metrics.csv.")
