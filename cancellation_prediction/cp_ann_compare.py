@@ -1,11 +1,18 @@
 
-# ==========================================
-# STEP 17D.5.1: LOAD BEST ANN CONFIGURATION
-# ==========================================
-
 import json
 import pandas as pd
+import time
+import joblib
+import tensorflow as tf
+from tensorflow.keras import Sequential
+from tensorflow.keras.layers import Input, Dense, Dropout
+from sklearn.compose import ColumnTransformer
+from sklearn.pipeline import Pipeline
+from sklearn.impute import SimpleImputer
+from sklearn.preprocessing import StandardScaler, OneHotEncoder
+from sklearn.metrics import accuracy_score, precision_score, recall_score, f1_score, roc_auc_score, average_precision_score
 from pathlib import Path
+
 
 project_root = Path(__file__).resolve().parent.parent
 data_folder = project_root / "processed_data"
@@ -23,16 +30,14 @@ y_val = val_df["is_canceled"]
 
 # Load best configuration from tuning results
 with open(
-    results_folder / "ann_tuning_summary_v1.json",
-    "r",
-    encoding="utf-8"
+    results_folder / "ann_tuning_summary_v1.json", "r", encoding="utf-8"
 ) as file:
     tuning_summary = json.load(file)
 
 best_config = tuning_summary["best_config"]
 best_epoch = tuning_summary["best_epoch"]
 
-print("\nSTEP 17D.5: Selected ANN Configuration")
+print("\nSelected FNN Configuration")
 print("Best Hyperparameters:", best_config)
 print("Selected Training Epochs:", best_epoch)
 
@@ -42,33 +47,10 @@ print("Validation Features:", X_val.shape)
 
 
 
-# ==========================================
-# STEP 17D.5.2: TRAIN AND EVALUATE SELECTED ANN
-# ==========================================
-
-import time
-import joblib
-import tensorflow as tf
-
-from tensorflow.keras import Sequential
-from tensorflow.keras.layers import Input, Dense, Dropout
-from sklearn.compose import ColumnTransformer
-from sklearn.pipeline import Pipeline
-from sklearn.impute import SimpleImputer
-from sklearn.preprocessing import StandardScaler, OneHotEncoder
-from sklearn.metrics import (
-    accuracy_score,
-    precision_score,
-    recall_score,
-    f1_score,
-    roc_auc_score,
-    average_precision_score
-)
+### ------- TRAIN AND EVALUATE SELECTED FNN ------- ###
 
 # Identify feature types
-numerical_features = X_train.select_dtypes(
-    include=["number"]
-).columns.tolist()
+numerical_features = X_train.select_dtypes(include=["number"]).columns.tolist()
 
 categorical_features = [
     col for col in X_train.columns
@@ -76,35 +58,14 @@ categorical_features = [
 ]
 
 # Create preprocessing pipelines
-numerical_pipeline = Pipeline([
-    ("imputer", SimpleImputer(strategy="median")),
-    ("scaler", StandardScaler())
-])
+numerical_pipeline = Pipeline([("imputer", SimpleImputer(strategy="median")),("scaler", StandardScaler())])
+categorical_pipeline = Pipeline([("imputer", SimpleImputer(strategy="constant", fill_value="Unknown")), ("encoder", OneHotEncoder(handle_unknown="ignore", sparse_output=False))])
 
-categorical_pipeline = Pipeline([
-    ("imputer", SimpleImputer(
-        strategy="constant",
-        fill_value="Unknown"
-    )),
-    ("encoder", OneHotEncoder(
-        handle_unknown="ignore",
-        sparse_output=False
-    ))
-])
-
-ann_preprocessor = ColumnTransformer([
-    ("num", numerical_pipeline, numerical_features),
-    ("cat", categorical_pipeline, categorical_features)
-])
+ann_preprocessor = ColumnTransformer([("num", numerical_pipeline, numerical_features), ("cat", categorical_pipeline, categorical_features)])
 
 # Fit preprocessing on training data only
-X_train_ann = ann_preprocessor.fit_transform(
-    X_train
-).astype("float32")
-
-X_val_ann = ann_preprocessor.transform(
-    X_val
-).astype("float32")
+X_train_ann = ann_preprocessor.fit_transform(X_train).astype("float32")
+X_val_ann = ann_preprocessor.transform(X_val).astype("float32")
 
 # Set random seed
 tf.keras.backend.clear_session()
@@ -121,20 +82,12 @@ for units in best_config["hidden_units"]:
         model.add(Dropout(best_config["dropout_rate"]))
 
 model.add(Dense(1, activation="sigmoid"))
+model.compile(optimizer=tf.keras.optimizers.Adam(learning_rate=best_config["learning_rate"]), loss="binary_crossentropy", metrics=["accuracy"])
+print("\nTrain Selected FNN")
 
-model.compile(
-    optimizer=tf.keras.optimizers.Adam(
-        learning_rate=best_config["learning_rate"]
-    ),
-    loss="binary_crossentropy",
-    metrics=["accuracy"]
-)
-
-print("\nSTEP 17D.5.2: Train Selected ANN")
 
 # Train using the selected number of epochs
 start_time = time.perf_counter()
-
 model.fit(
     X_train_ann,
     y_train.to_numpy(dtype="float32"),
@@ -144,17 +97,11 @@ model.fit(
 )
 
 training_time = time.perf_counter() - start_time
-
-# Predict on validation data
 start_time = time.perf_counter()
-
-y_proba = model.predict(
-    X_val_ann, verbose=0
-).ravel()
-
+y_proba = model.predict(X_val_ann, verbose=0).ravel()
 y_pred = (y_proba >= 0.5).astype(int)
-
 inference_time = time.perf_counter() - start_time
+
 
 # Calculate evaluation metrics
 results = {
@@ -166,32 +113,18 @@ results = {
     "PR-AUC": average_precision_score(y_val, y_proba)
 }
 
-print("\nSelected ANN Validation Results:")
-
+print("\nSelected FNN Validation Results:")
 for metric, value in results.items():
     print(f"{metric}: {value:.4f}")
-
 print("\nTraining Time:", round(training_time, 3), "seconds")
 print("Inference Time:", round(inference_time, 3), "seconds")
 
 # Save model and preprocessing
 models_folder = project_root / "cancellation_prediction" / "saved_models"
 models_folder.mkdir(parents=True, exist_ok=True)
-
 model.save(models_folder / "ann_selected_v1.keras")
-
-joblib.dump(
-    ann_preprocessor,
-    models_folder / "ann_preprocessor_v1.joblib"
-)
+joblib.dump(ann_preprocessor,models_folder / "ann_preprocessor_v1.joblib")
 
 # Save validation results
-pd.DataFrame([
-    {"Model": "Selected ANN V1", **results}
-]).to_csv(
-    results_folder / "ann_validation_results_v1.csv",
-    index=False
-)
-
-print("\nSelected ANN Model and Results Saved Successfully!")
-
+pd.DataFrame([{"Model": "Selected FNN V1", **results}]).to_csv(results_folder / "ann_validation_results_v1.csv",index=False)
+print("\nSelected FNN Model and Results Saved Successfully!")
