@@ -4,6 +4,7 @@ Powered by Streamlit and Plotly.
 """
 
 import ast
+import html
 import json
 import os
 from pathlib import Path
@@ -796,28 +797,44 @@ with tab2:
             "XGBoost and Random Forest, and forecast_room_types.py for SARIMAX and Prophet."
         )
     else:
-        styled_metrics = display_metrics.style.background_gradient(
-            cmap="RdYlGn_r", subset=metric_columns, axis=0
-        )
-        styled_metrics = styled_metrics.set_table_styles([
-            {"selector": "table", "props": [("border-collapse", "collapse")]},
-            {"selector": "th", "props": [("border", "1px solid #1f2937")]},
-            {"selector": "td", "props": [("border", "1px solid #1f2937")]},
-        ])
-
-        def room_group_border(row):
-            next_index = row.name + 1
-            is_group_end = (
-                next_index == len(display_metrics)
-                or display_metrics.iloc[next_index]["Room Type"] != row["Room Type"]
+        table_html = [
+            '<table style="width:100%; border-collapse:collapse; table-layout:fixed;">',
+            "<thead><tr>",
+        ]
+        for heading in ("Room Type", "Model", *metric_columns):
+            table_html.append(
+                f'<th style="border:1px solid #1f2937; padding:8px; text-align:left;">'
+                f"{html.escape(heading)}</th>"
             )
-            border = "border-bottom: 3px solid #1f2937;" if is_group_end else ""
-            return [border] * len(row)
+        table_html.append("</tr></thead><tbody>")
 
-        styled_metrics = styled_metrics.apply(room_group_border, axis=1)
-        st.dataframe(
-            styled_metrics,
-            hide_index=True,
-            width="stretch",
-            height="content",
-        )
+        for room_type, room_rows in display_metrics.groupby("Room Type", sort=False):
+            room_rows = room_rows.reset_index(drop=True)
+            best_values = {metric: room_rows[metric].min() for metric in metric_columns}
+            for row_index, row in room_rows.iterrows():
+                is_group_end = row_index == len(room_rows) - 1
+                bottom_border = "border-bottom:3px solid #1f2937;" if is_group_end else ""
+                table_html.append("<tr>")
+                if row_index == 0:
+                    table_html.append(
+                        f'<td rowspan="{len(room_rows)}" style="border:1px solid #1f2937;'
+                        f' border-bottom:3px solid #1f2937; padding:8px; vertical-align:top;">'
+                        f"{html.escape(str(room_type))}</td>"
+                    )
+                table_html.append(
+                    f'<td style="border:1px solid #1f2937; {bottom_border} padding:8px;">'
+                    f"{html.escape(str(row['Model']))}</td>"
+                )
+                for metric in metric_columns:
+                    is_best = float(row[metric]) == float(best_values[metric])
+                    highlight = (
+                        "background-color:#006b3c; color:#ffffff; font-weight:600;"
+                        if is_best else ""
+                    )
+                    table_html.append(
+                        f'<td style="border:1px solid #1f2937; {bottom_border} {highlight} '
+                        f'padding:8px; text-align:right;">{float(row[metric]):.6f}</td>'
+                    )
+                table_html.append("</tr>")
+        table_html.append("</tbody></table>")
+        st.markdown("\n".join(table_html), unsafe_allow_html=True)
