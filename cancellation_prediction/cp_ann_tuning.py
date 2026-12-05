@@ -1,10 +1,19 @@
 
-# ==========================================
-# STEP 17D.1: LOAD DATA FOR ANN TUNING
-# ==========================================
-
 import pandas as pd
+import tensorflow as tf
+import numpy as np
+import json
+import time
+from sklearn.base import clone
+from sklearn.model_selection import GroupShuffleSplit
+from sklearn.metrics import f1_score, precision_score, recall_score, average_precision_score
 from pathlib import Path
+from sklearn.compose import ColumnTransformer
+from sklearn.pipeline import Pipeline
+from sklearn.impute import SimpleImputer
+from sklearn.preprocessing import StandardScaler, OneHotEncoder
+from tensorflow.keras import Sequential
+from tensorflow.keras.layers import Input, Dense, Dropout
 
 # Project directories
 project_root = Path(__file__).resolve().parent.parent
@@ -22,21 +31,17 @@ X_val = val_df.drop(columns=["is_canceled"])
 y_val = val_df["is_canceled"]
 
 # Check feature consistency
-assert X_train.columns.tolist() == X_val.columns.tolist(), (
-    "Training and validation features do not match."
-)
+assert X_train.columns.tolist() == X_val.columns.tolist(), ("Training and validation features do not match.")
 
 # Identify feature types
-numerical_features = X_train.select_dtypes(
-    include=["number"]
-).columns.tolist()
+numerical_features = X_train.select_dtypes(include=["number"]).columns.tolist()
 
 categorical_features = [
     col for col in X_train.columns
     if col not in numerical_features
 ]
 
-print("\nSTEP 17D.1: Load Data for ANN Tuning")
+print("\nLoad Data for FNN Tuning")
 
 print("Training Features:", X_train.shape)
 print("Training Target:", y_train.shape)
@@ -53,31 +58,16 @@ print("\nFeature Consistency Check: Passed!")
 
 
 
-# ==========================================
-# STEP 17D.2: ANN DATA PREPROCESSING
-# ==========================================
+### ------- FNN DATA PREPROCESSING ------- ###
 
-from sklearn.compose import ColumnTransformer
-from sklearn.pipeline import Pipeline
-from sklearn.impute import SimpleImputer
-from sklearn.preprocessing import StandardScaler, OneHotEncoder
 
 # Numerical features: fill missing values and scale
-numerical_pipeline = Pipeline([
-    ("imputer", SimpleImputer(strategy="median")),
-    ("scaler", StandardScaler())
-])
+numerical_pipeline = Pipeline([("imputer", SimpleImputer(strategy="median")), ("scaler", StandardScaler())])
 
 # Categorical features: fill missing values and encode
 categorical_pipeline = Pipeline([
-    ("imputer", SimpleImputer(
-        strategy="constant",
-        fill_value="Unknown"
-    )),
-    ("encoder", OneHotEncoder(
-        handle_unknown="ignore",
-        sparse_output=False
-    ))
+    ("imputer", SimpleImputer(strategy="constant",fill_value="Unknown")),
+    ("encoder", OneHotEncoder(handle_unknown="ignore", sparse_output=False))
 ])
 
 # Combine preprocessing steps
@@ -97,16 +87,13 @@ X_val_ann = X_val_ann.astype("float32")
 y_train_ann = y_train.to_numpy(dtype="float32")
 y_val_ann = y_val.to_numpy(dtype="float32")
 
-print("\nSTEP 17D.2: ANN Data Preprocessing")
+print("\nANN Data Preprocessing")
 
 print("Training Shape:", X_train_ann.shape)
 print("Validation Shape:", X_val_ann.shape)
 
-print("Training Missing Values:",
-      pd.isna(X_train_ann).sum())
-
-print("Validation Missing Values:",
-      pd.isna(X_val_ann).sum())
+print("Training Missing Values:", pd.isna(X_train_ann).sum())
+print("Validation Missing Values:", pd.isna(X_val_ann).sum())
 
 print("\nANN Data Preprocessing Completed!")
 
@@ -114,21 +101,15 @@ print("\nANN Data Preprocessing Completed!")
 
 
 
-# ==========================================
-# STEP 17D.3: BUILD ANN MODEL AND DEFINE HYPERPARAMETERS
-# ==========================================
-
-import tensorflow as tf
-from tensorflow.keras import Sequential
-from tensorflow.keras.layers import Input, Dense, Dropout
+### ------- BUILD FNN MODEL AND DEFINE HYPERPARAMETERS ------- ###
 
 # Set random seed for reproducibility
 tf.keras.utils.set_random_seed(42)
 
-# Function to build ANN with different hyperparameters
+# Function to build FNN with different hyperparameters
 def build_ann(input_dim, hidden_units, dropout_rate, learning_rate):
+    
     model = Sequential()
-
     model.add(Input(shape=(input_dim,)))
 
     # Hidden layers
@@ -140,14 +121,7 @@ def build_ann(input_dim, hidden_units, dropout_rate, learning_rate):
 
     # Output layer for binary classification
     model.add(Dense(1, activation="sigmoid"))
-
-    model.compile(
-        optimizer=tf.keras.optimizers.Adam(
-            learning_rate=learning_rate
-        ),
-        loss="binary_crossentropy",
-        metrics=["accuracy"]
-    )
+    model.compile(optimizer=tf.keras.optimizers.Adam(learning_rate=learning_rate), loss="binary_crossentropy", metrics=["accuracy"])
 
     return model
 
@@ -190,7 +164,7 @@ ann_model = build_ann(
     learning_rate=config["learning_rate"]
 )
 
-print("\nSTEP 17D.3: ANN Model Configuration")
+print("\nANN Model Configuration")
 print("Input Features:", X_train_ann.shape[1])
 print("Hyperparameter Combinations:", len(ann_configs))
 print("Model Parameters:", ann_model.count_params())
@@ -200,38 +174,15 @@ print("\nANN Model Created Successfully!")
 
 
 
-
-# ==========================================
-# STEP 17D.4: ANN HYPERPARAMETER TUNING
-# ==========================================
-
-import numpy as np
-import json
-import time
-from sklearn.base import clone
-from sklearn.model_selection import GroupShuffleSplit
-from sklearn.metrics import (
-    f1_score,
-    precision_score,
-    recall_score,
-    average_precision_score
-)
+### ------- FNN HYPERPARAMETER TUNING ------- ###
 
 # Group identical feature combinations
-train_groups = pd.util.hash_pandas_object(
-    X_train, index=False
-)
+train_groups = pd.util.hash_pandas_object(X_train, index=False)
 
 # Split training data for internal validation
-splitter = GroupShuffleSplit(
-    n_splits=1,
-    test_size=0.20,
-    random_state=42
-)
+splitter = GroupShuffleSplit(n_splits=1, test_size=0.20, random_state=42)
 
-inner_train_idx, inner_val_idx = next(
-    splitter.split(X_train, y_train, groups=train_groups)
-)
+inner_train_idx, inner_val_idx = next(splitter.split(X_train, y_train, groups=train_groups))
 
 X_inner_train = X_train.iloc[inner_train_idx]
 X_inner_val = X_train.iloc[inner_val_idx]
@@ -242,15 +193,11 @@ y_inner_val = y_train.iloc[inner_val_idx].to_numpy(dtype="float32")
 # Fit preprocessing on internal training data only
 inner_preprocessor = clone(ann_preprocessor)
 
-X_inner_train_ann = inner_preprocessor.fit_transform(
-    X_inner_train
-).astype("float32")
+X_inner_train_ann = inner_preprocessor.fit_transform(X_inner_train).astype("float32")
 
-X_inner_val_ann = inner_preprocessor.transform(
-    X_inner_val
-).astype("float32")
+X_inner_val_ann = inner_preprocessor.transform(X_inner_val).astype("float32")
 
-print("\nSTEP 17D.4: ANN Hyperparameter Tuning")
+print("\nFNN Hyperparameter Tuning")
 print("Internal Training:", X_inner_train_ann.shape)
 print("Internal Validation:", X_inner_val_ann.shape)
 print("Training Cancellation Rate:", round(y_inner_train.mean(), 4))
@@ -280,7 +227,6 @@ for i, config in enumerate(ann_configs, start=1):
     )
 
     start_time = time.perf_counter()
-
     history = model.fit(
         X_inner_train_ann,
         y_inner_train,
@@ -290,14 +236,10 @@ for i, config in enumerate(ann_configs, start=1):
         callbacks=[early_stopping],
         verbose=0
     )
-
     training_time = time.perf_counter() - start_time
 
     # Evaluate using internal validation data
-    probabilities = model.predict(
-        X_inner_val_ann, verbose=0
-    ).ravel()
-
+    probabilities = model.predict(X_inner_val_ann, verbose=0).ravel()
     predictions = (probabilities >= 0.5).astype(int)
 
     result = {
@@ -327,18 +269,14 @@ for i, config in enumerate(ann_configs, start=1):
 # Compare all configurations
 results_df = pd.DataFrame(trial_results)
 
-print("\nANN Hyperparameter Tuning Results:")
+print("\nFNN Hyperparameter Tuning Results:")
 print(results_df.to_string(index=False))
 
 # Select configuration with highest internal validation F1
-best_result = max(
-    trial_results,
-    key=lambda result: result["F1-score"]
-)
-
+best_result = max(trial_results, key=lambda result: result["F1-score"])
 best_config = ann_configs[best_result["config_id"] - 1]
 
-print("\nBest ANN Configuration:", best_result["config_id"])
+print("\nBest FNN Configuration:", best_result["config_id"])
 print("Best Hyperparameters:", best_config)
 print("Best Internal Validation F1-score:",
       round(best_result["F1-score"], 4))
@@ -346,11 +284,7 @@ print("Best Internal Validation F1-score:",
 # Save experiment results
 results_folder = project_root / "cancellation_prediction" / "results"
 results_folder.mkdir(parents=True, exist_ok=True)
-
-results_df.to_csv(
-    results_folder / "ann_tuning_results_v1.csv",
-    index=False
-)
+results_df.to_csv(results_folder / "ann_tuning_results_v1.csv", index=False)
 
 # Save selected configuration for later final training
 summary = {
@@ -359,14 +293,7 @@ summary = {
     "internal_validation_f1": best_result["F1-score"]
 }
 
-with open(
-    results_folder / "ann_tuning_summary_v1.json",
-    "w",
-    encoding="utf-8"
-) as file:
+with open(results_folder / "ann_tuning_summary_v1.json", "w", encoding="utf-8") as file:
     json.dump(summary, file, indent=4)
 
-print("\nANN Tuning Results Saved Successfully!")
-
-
-
+print("\nFNN Tuning Results Saved Successfully!")

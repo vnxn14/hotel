@@ -6,7 +6,6 @@ import joblib
 import numpy as np
 import pandas as pd
 import tensorflow as tf
-
 from pathlib import Path
 from itertools import product
 from sklearn.base import clone
@@ -45,9 +44,7 @@ required_files = [
 
 for file_path in required_files:
     if not file_path.exists():
-        raise FileNotFoundError(
-            f"Required file not found: {file_path}"
-        )
+        raise FileNotFoundError(f"Required file not found: {file_path}")
 
 # Load training and validation data
 train_df = pd.read_csv(data_folder / "cp_train.csv")
@@ -75,17 +72,12 @@ print("\nLoad Data for FNN Tuning V2")
 
 print("Training Features:", X_train.shape)
 print("Training Target:", y_train.shape)
-
 print("\nValidation Features:", X_val.shape)
 print("Validation Target:", y_val.shape)
-
 print("\nNumerical Features:", len(numerical_features))
 print("Categorical Features:", len(categorical_features))
 print("Total Features:", len(X_train.columns))
-
 print("\nFeature Consistency Check: Passed!")
-
-
 
 
 
@@ -104,7 +96,6 @@ print("\nFNN Data Preprocessing")
 print("Numerical Pipeline: Median Imputation + StandardScaler")
 print("Categorical Pipeline: Constant Imputation + OneHotEncoder")
 print("\nFNN Preprocessing Pipeline Created Successfully!")
-
 
 
 
@@ -184,7 +175,6 @@ print("\nFNN Model Builder Created Successfully!")
 # Clear the sample model before tuning
 del sample_model
 tf.keras.backend.clear_session()
-
 
 
 
@@ -481,131 +471,60 @@ v2_predictions = (
 v2_inference_time = time.perf_counter() - start_time
 
 
-# ==========================================
-# CALCULATE SIX EVALUATION METRICS
-# ==========================================
 
+
+# CALCULATE SIX EVALUATION METRICS
 def calculate_metrics(y_true, predictions, probabilities):
 
     return {
-        "Accuracy": float(
-            accuracy_score(y_true, predictions)
-        ),
-        "Precision": float(
-            precision_score(
-                y_true,
-                predictions,
-                zero_division=0
-            )
-        ),
-        "Recall": float(
-            recall_score(
-                y_true,
-                predictions,
-                zero_division=0
-            )
-        ),
-        "F1-score": float(
-            f1_score(
-                y_true,
-                predictions,
-                zero_division=0
-            )
-        ),
-        "ROC-AUC": float(
-            roc_auc_score(y_true, probabilities)
-        ),
-        "PR-AUC": float(
-            average_precision_score(
-                y_true,
-                probabilities
-            )
-        )
+        "Accuracy": float(accuracy_score(y_true, predictions)),
+        "Precision": float(precision_score(y_true, predictions, zero_division=0)),
+        "Recall": float(recall_score(y_true, predictions, zero_division=0)),
+        "F1-score": float(f1_score(y_true, predictions, zero_division=0)),
+        "ROC-AUC": float(roc_auc_score(y_true, probabilities)),
+        "PR-AUC": float(average_precision_score(y_true, probabilities))
     }
 
 
-v2_results = calculate_metrics(
-    y_val_final,
-    v2_predictions,
-    v2_probabilities
-)
-
+v2_results = calculate_metrics(y_val_final, v2_predictions, v2_probabilities)
 print("\nFNN Tuned V2 Validation Results:")
 
 for metric, value in v2_results.items():
     print(f"{metric}: {value:.4f}")
 
-print(
-    "\nV2 Validation Inference Time:",
-    f"{v2_inference_time:.3f} seconds"
-)
+print(f"\nV2 Validation Inference Time: {v2_inference_time:.3f} seconds")
 
 
-# ==========================================
+
 # SAVE FNN V2 VALIDATION RESULTS
-# ==========================================
-
-validation_df = pd.DataFrame([{
-    "Model": "FNN",
-    "Version": "Tuned V2",
-    **v2_results
-}])
-
-validation_path = (
-    results_folder / "ann_validation_results_v2.csv"
-)
-
-validation_df.to_csv(
-    validation_path,
-    index=False
-)
+validation_df = pd.DataFrame([{"Model": "FNN", "Version": "Tuned V2", **v2_results}])
+validation_path = (results_folder / "ann_validation_results_v2.csv")
+validation_df.to_csv(validation_path, index=False)
 
 print("\nV2 Validation Results Saved!")
 print("File:", validation_path.name)
 
 
-# ==========================================
-# STEP 17D.V2.7: EVALUATE EXISTING FNN V1
-# ==========================================
 
-print("\nSTEP 17D.V2.7: Evaluate Existing FNN V1")
+### ------- EVALUATE EXISTING FNN V1 ------- ###
+print("\nEvaluate Existing FNN V1")
 
 # Load previously saved V1 model
-v1_model = tf.keras.models.load_model(
-    models_folder / "ann_selected_v1.keras",
-    compile=False
-)
+v1_model = tf.keras.models.load_model(models_folder / "ann_selected_v1.keras", compile=False)
 
 # Load previously fitted V1 preprocessor
-v1_preprocessor = joblib.load(
-    models_folder / "ann_preprocessor_v1.joblib"
-)
+v1_preprocessor = joblib.load(models_folder / "ann_preprocessor_v1.joblib")
 
 # Transform validation data using V1 preprocessing
-X_val_v1 = v1_preprocessor.transform(
-    X_val
-).astype("float32")
-
-assert np.isfinite(X_val_v1).all(), (
-    "Invalid values in V1 validation data."
-)
+X_val_v1 = v1_preprocessor.transform(X_val).astype("float32")
+assert np.isfinite(X_val_v1).all(), ("Invalid values in V1 validation data.")
 
 # Get V1 predictions
-v1_probabilities = v1_model.predict(
-    X_val_v1,
-    verbose=0
-).ravel()
-
-v1_predictions = (
-    v1_probabilities >= THRESHOLD
-).astype(int)
+v1_probabilities = v1_model.predict(X_val_v1, verbose=0).ravel()
+v1_predictions = (v1_probabilities >= THRESHOLD).astype(int)
 
 # Calculate V1 metrics using same evaluation method
-v1_results = calculate_metrics(
-    y_val_final,
-    v1_predictions,
-    v1_probabilities
-)
+v1_results = calculate_metrics(y_val_final, v1_predictions, v1_probabilities)
 
 print("\nFNN Tuned V1 Validation Results:")
 
@@ -613,54 +532,34 @@ for metric, value in v1_results.items():
     print(f"{metric}: {value:.4f}")
 
 
-# ==========================================
-# STEP 17D.V2.8: LOAD DEFAULT BASELINE
-# ==========================================
 
-print("\nSTEP 17D.V2.8: Load Default FNN Baseline")
+### ------- LOAD DEFAULT BASELINE ------- ###
 
-default_df = pd.read_csv(
-    results_folder / "default_baseline_results.csv"
-)
+print("\nLoad Default FNN Baseline")
+
+default_df = pd.read_csv(results_folder / "default_baseline_results.csv")
 
 # Find the FNN/ANN baseline row
 model_names = default_df["Model"].astype(str)
 
-fnn_mask = model_names.str.contains(
-    r"\bFNN\b|\bANN\b|Neural",
-    case=False,
-    regex=True,
-    na=False
-)
+fnn_mask = model_names.str.contains(r"\bFNN\b|\bANN\b|Neural", case=False, regex=True, na=False)
 
 matching_baselines = default_df.loc[fnn_mask]
 
 if len(matching_baselines) != 1:
-    raise ValueError(
-        "Expected one FNN baseline row. "
-        f"Available models: {model_names.tolist()}"
-    )
+    raise ValueError("Expected one FNN baseline row." f"Available models: {model_names.tolist()}")
 
 default_fnn = matching_baselines.iloc[0]
 
 print("Default Baseline Found:", default_fnn["Model"])
 
 
-# ==========================================
-# STEP 17D.V2.9: COMPARE DEFAULT, V1 AND V2
-# ==========================================
 
-print("\nSTEP 17D.V2.9: FNN Model Comparison")
+### ------- COMPARE DEFAULT, V1 AND V2 ------- ###
 
-metrics = [
-    "Accuracy",
-    "Precision",
-    "Recall",
-    "F1-score",
-    "ROC-AUC",
-    "PR-AUC"
-]
+print("\nFNN Model Comparison")
 
+metrics = ["Accuracy", "Precision", "Recall", "F1-score", "ROC-AUC", "PR-AUC"]
 comparison_rows = []
 
 for metric in metrics:
@@ -672,17 +571,9 @@ for metric in metrics:
         else metric
     )
 
-    default_value = float(
-        default_fnn[default_column]
-    )
-
-    v1_value = float(
-        v1_results[metric]
-    )
-
-    v2_value = float(
-        v2_results[metric]
-    )
+    default_value = float(default_fnn[default_column])
+    v1_value = float(v1_results[metric])
+    v2_value = float(v2_results[metric])
 
     comparison_rows.append({
         "Metric": metric,
@@ -693,38 +584,23 @@ for metric in metrics:
         "V2 - Default": v2_value - default_value
     })
 
-comparison_df = pd.DataFrame(
-    comparison_rows
-)
+comparison_df = pd.DataFrame(comparison_rows)
 
 print("\nValidation Performance Comparison:")
-
-print(
-    comparison_df.to_string(
-        index=False,
-        float_format="%.4f"
-    )
-)
+print(comparison_df.to_string(index=False, float_format="%.4f"))
 
 # Save comparison results
-comparison_path = (
-    results_folder / "ann_v1_vs_v2_comparison.csv"
-)
-
-comparison_df.to_csv(
-    comparison_path,
-    index=False
-)
+comparison_path = (results_folder / "ann_v1_vs_v2_comparison.csv")
+comparison_df.to_csv(comparison_path, index=False)
 
 print("\nFNN Comparison Saved!")
 print("File:", comparison_path.name)
 
 
-# ==========================================
-# STEP 17D.V2.10: SAVE FNN V2 TUNING SUMMARY
-# ==========================================
 
-print("\nSTEP 17D.V2.10: Save FNN V2 Summary")
+### ------- SAVE FNN V2 TUNING SUMMARY ------- ###
+
+print("\nSave FNN V2 Summary")
 
 summary = {
     "model": "FNN",
@@ -738,59 +614,33 @@ summary = {
     "best_config_id": best_config_id,
     "best_config": best_config,
     "best_epoch": best_epoch,
-    "best_internal_validation_f1": float(
-        best_row["F1-score"]
-    ),
-    "best_internal_validation_loss": float(
-        best_row["best_val_loss"]
-    ),
+    "best_internal_validation_f1": float(best_row["F1-score"]),
+    "best_internal_validation_loss": float(best_row["best_val_loss"]),
     "validation_threshold": THRESHOLD,
     "validation_metrics": v2_results,
     "previous_v1_metrics": v1_results,
     "tuning_time_seconds": float(search_time),
-    "final_training_time_seconds": float(
-        final_training_time
-    ),
-    "inference_time_seconds": float(
-        v2_inference_time
-    )
+    "final_training_time_seconds": float(final_training_time),
+    "inference_time_seconds": float(v2_inference_time)
 }
 
-summary_path = (
-    results_folder / "ann_tuning_summary_v2.json"
-)
+summary_path = (results_folder / "ann_tuning_summary_v2.json")
 
-with open(
-    summary_path,
-    "w",
-    encoding="utf-8"
-) as file:
-    json.dump(
-        summary,
-        file,
-        indent=4
-    )
+with open(summary_path, "w", encoding="utf-8") as file:
+    json.dump(summary, file, indent=4)
 
 print("\nFNN V2 Summary Saved!")
 print("File:", summary_path.name)
 
 
-# ==========================================
-# STEP 17D.V2.11: FINAL STATUS
-# ==========================================
 
-print("\n==========================================")
+### ------- FINAL STATUS ------- ###
+
 print("FNN HYPERPARAMETER TUNING V2 COMPLETED")
-print("==========================================")
-
-print("\nBest Hyperparameters:")
-print(best_config)
-
-print("\nBest Internal Validation F1:")
-print(f"{float(best_row['F1-score']):.4f}")
+print("\nBest Hyperparameters:" + str(best_config))
+print("\nBest Internal Validation F1:" + f"{float(best_row['F1-score']):.4f}")
 
 print("\nExternal Validation F1 Comparison:")
-
 default_f1 = float(default_fnn["F1-score"])
 v1_f1 = float(v1_results["F1-score"])
 v2_f1 = float(v2_results["F1-score"])
@@ -801,6 +651,3 @@ print(f"Tuned V2: {v2_f1:.4f}")
 
 print(f"\nV2 vs V1 F1 Difference: {v2_f1 - v1_f1:+.4f}")
 print(f"V2 vs Default F1 Difference: {v2_f1 - default_f1:+.4f}")
-
-print("\nAll V2 Results Saved Successfully!")
-print("Original V1 Files Were Not Overwritten.")

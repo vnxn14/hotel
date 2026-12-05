@@ -1,6 +1,4 @@
 
-
-
 import streamlit as st
 import pandas as pd
 import numpy as np
@@ -12,7 +10,6 @@ from sklearn.metrics import confusion_matrix, roc_curve, roc_auc_score, precisio
 from cp_functions import MODEL_FILES, predict_cancellation, calculate_revenue_at_risk, explain_prediction, rank_bookings, get_model_performance
 
 
-
 # DASHBOARD CONFIGURATION
 if __name__ == "__main__":
     st.set_page_config(
@@ -22,12 +19,9 @@ if __name__ == "__main__":
         initial_sidebar_state="collapsed"
     )
 
-
 # DASHBOARD TITLE
 st.title("🏨 Hotel Booking Cancellation Prediction")
 st.divider()
-
-
 
 # CREATE THREE DASHBOARD TABS
 tab1, tab2, tab3 = st.tabs([
@@ -38,7 +32,7 @@ tab1, tab2, tab3 = st.tabs([
 
 
 
-# TAB 1 - BOOKING INPUT & PREDICTION
+### ------- TAB 1 : BOOKING INPUT & PREDICTION ------- ###
 
 with tab1:
 
@@ -64,9 +58,9 @@ with tab1:
     )
 
 
-
     # LOAD TRAINING FEATURE INFORMATION
     @st.cache_data(show_spinner=False)
+    
     def load_booking_features():
 
         train_path = (Path(__file__).resolve().parent.parent / "processed_data" / "cp_train.csv")
@@ -85,9 +79,7 @@ with tab1:
 
         for col in categorical_features:
             
-            options = sorted(
-                X_train[col].dropna().astype(str).unique().tolist()
-            )
+            options = sorted(X_train[col].dropna().astype(str).unique().tolist())
 
             if col in {"market_segment", "distribution_channel", "country"}:
                 options = [
@@ -97,75 +89,34 @@ with tab1:
 
             category_options[col] = options
 
-
-
         numeric_defaults = (X_train[numeric_features].median().to_dict())
         example_booking = X_train.iloc[0].to_dict()
 
-        return (
-            feature_columns,
-            categorical_features,
-            integer_features,
-            category_options,
-            numeric_defaults,
-            example_booking
-        )
+        return (feature_columns, categorical_features, integer_features, category_options, numeric_defaults, example_booking)
 
-    (
-        feature_columns,
-        categorical_features,
-        integer_features,
-        category_options,
-        numeric_defaults,
-        example_booking
-    ) = load_booking_features()
+    feature_columns, categorical_features, integer_features, category_options, numeric_defaults, example_booking = load_booking_features()
 
 
 
     # ESTIMATE ADR FROM HISTORICAL HOTEL DATA
     @st.cache_data(show_spinner=False)
+    
     def load_hotel_adr_medians():
 
-        data_path = (
-            Path(__file__).resolve().parent.parent
-            / "hotel_bookings.csv"
-        )
+        data_path = (Path(__file__).resolve().parent.parent / "hotel_bookings.csv")
+        hotel_data = pd.read_csv(data_path, usecols=["hotel", "adr"])
+        hotel_data["adr"] = pd.to_numeric(hotel_data["adr"], errors="coerce")
+        hotel_data = hotel_data[hotel_data["adr"] > 0]
 
-        hotel_data = pd.read_csv(
-            data_path,
-            usecols=["hotel", "adr"]
-        )
-
-        hotel_data["adr"] = pd.to_numeric(
-            hotel_data["adr"],
-            errors="coerce"
-        )
-
-        hotel_data = hotel_data[
-            hotel_data["adr"] > 0
-        ]
-
-        return (
-            hotel_data.groupby("hotel")["adr"]
-            .median()
-            .to_dict()
-        )
-    
-    
-    
+        return (hotel_data.groupby("hotel")["adr"].median().to_dict())
     
     
     # CREATE BOOKING INPUT PANEL
     booking_panel = st.container(border=True)
-
     booking_panel.markdown("#### Booking Details")
-    booking_panel.caption(
-        "Enter booking information to predict cancellation risk."
-    )
-
+    booking_panel.caption("Enter booking information to predict cancellation risk.")
     
     # BOOKING DATE, CHECK-IN AND CHECK-OUT CALENDAR
-
     if "booking_date" not in st.session_state:
         st.session_state["booking_date"] = date.today()
 
@@ -173,9 +124,7 @@ with tab1:
         st.session_state["booking_check_in"] = date.today()
 
     if "booking_check_out" not in st.session_state:
-        st.session_state["booking_check_out"] = (
-            st.session_state["booking_check_in"] + timedelta(days=1)
-        )
+        st.session_state["booking_check_out"] = (st.session_state["booking_check_in"] + timedelta(days=1))
 
     # KEEP DATES IN THE CORRECT ORDER
     def update_booking_dates():
@@ -190,35 +139,19 @@ with tab1:
 
         # CHECK-OUT MUST BE AT LEAST ONE DAY AFTER CHECK-IN
         if check_out_date <= check_in_date:
-            st.session_state["booking_check_out"] = (
-                check_in_date + timedelta(days=1)
-            )
+            st.session_state["booking_check_out"] = (check_in_date + timedelta(days=1))
 
     update_booking_dates()
-
     date_col1, date_col2, date_col3, date_col4 = booking_panel.columns(4)
 
     with date_col1:
-        booking_date = st.date_input(
-            "Booking Date",
-            key="booking_date",
-            on_change=update_booking_dates
-        )
+        booking_date = st.date_input("Booking Date", key="booking_date", on_change=update_booking_dates)
 
     with date_col2:
-        check_in = st.date_input(
-            "Check-in Date",
-            min_value=booking_date,
-            key="booking_check_in",
-            on_change=update_booking_dates
-        )
+        check_in = st.date_input("Check-in Date", min_value=booking_date, key="booking_check_in",on_change=update_booking_dates)
 
     with date_col3:
-        check_out = st.date_input(
-            "Check-out Date",
-            min_value=check_in + timedelta(days=1),
-            key="booking_check_out"
-        )
+        check_out = st.date_input("Check-out Date", min_value=check_in + timedelta(days=1), key="booking_check_out")
 
     with date_col4:
         lead_time_days = (check_in - booking_date).days
@@ -236,13 +169,9 @@ with tab1:
     with booking_panel:
 
         booking_inputs = {}
-
-
-
-
-
+        
         # ORGANIZE BOOKING FEATURES
-        # Automatically generated from check-in / check-out dates
+        
         date_features = {
             "lead_time",
             "arrival_month_num",
@@ -255,18 +184,9 @@ with tab1:
             "weekend_stay_ratio"
         }
 
-        
-        history_features = {
-            "has_booking_history",
-            "historical_cancellation_rate"
-        }
-
+        history_features = {"has_booking_history", "historical_cancellation_rate"}
         advanced_features = set()
-
-       
         guest_features = {"total_guests", "has_children"}
-
-        
         standard_features = [
             feature for feature in feature_columns
             if feature not in advanced_features
@@ -275,13 +195,10 @@ with tab1:
             and feature not in history_features
         ]
 
-
-
         available_advanced_features = [
             feature for feature in feature_columns
             if feature in advanced_features
         ]
-
 
 
 
@@ -296,7 +213,6 @@ with tab1:
 
         def render_feature_input(feature):
 
-            # USER-FRIENDLY INPUT LABELS
             feature_labels = {
                 "previous_cancellations": "Previous Cancellations",
                 "previous_bookings_not_canceled": "Previous Bookings (Not Canceled)",
@@ -305,15 +221,10 @@ with tab1:
                 "days_in_waiting_list": "Days on Waiting List",
                 "booking_changes": "Booking Changes"
             }
-
-            label = feature_labels.get(
-                feature,
-                feature.replace("_", " ").title()
-            )
+            label = feature_labels.get(feature, feature.replace("_", " ").title())
 
             # DEFAULT INPUT VALUES
             default_value = example_booking[feature]
-
             zero_default_features = {
                 "children",
                 "babies",
@@ -330,31 +241,14 @@ with tab1:
                 default_value = 0
             
             
-                        # DISABLE PREVIOUS BOOKING FIELDS FOR NEW GUESTS
-            if (
-                feature in {
-                    "previous_cancellations",
-                    "previous_bookings_not_canceled"
-                }
-                and st.session_state.get("booking_yesno_is_repeated_guest", 0) == 0
-            ):
-
-                st.number_input(
-                    label,
-                    min_value=0,
-                    value=0,
-                    step=1,
-                    disabled=True,
-                    key=f"booking_disabled_{feature}"
-                )
-
+            # DISABLE PREVIOUS BOOKING FIELDS FOR NEW GUESTS
+            if (feature in {"previous_cancellations", "previous_bookings_not_canceled"} and st.session_state.get("booking_yesno_is_repeated_guest", 0) == 0):
+                st.number_input(label, min_value=0, value=0, step=1, disabled=True, key=f"booking_disabled_{feature}")
                 booking_inputs[feature] = 0
                 return
             
             
-            
-            
-                        # ADULT GUEST VALIDATION
+            # ADULT GUEST VALIDATION
             if feature == "adults":
                 booking_inputs[feature] = st.number_input(
                     "Adults",
@@ -371,47 +265,25 @@ with tab1:
             
             
             
-            
-            
             # YES / NO BOOKING FEATURES
             if feature in {"has_agent", "has_company", "is_repeated_guest"}:
 
-                question = {
-                    "is_repeated_guest": "Repeated Guest",
-                    "has_agent": "Agent",
-                    "has_company": "Company"
-                }[feature]
+                question = {"is_repeated_guest": "Repeated Guest", "has_agent": "Agent", "has_company": "Company"}[feature]
 
                 booking_inputs[feature] = st.selectbox(
                     question,
                     options=[0, 1],
-                    index=(
-                        1 if pd.notna(default_value)
-                        and int(default_value) == 1 else 0
-                    ),
-                    format_func=lambda value: (
-                        "Yes" if value == 1 else "No"
-                    ),
+                    index=(1 if pd.notna(default_value)and int(default_value) == 1 else 0),
+                    format_func=lambda value: ("Yes" if value == 1 else "No"),
                     key=f"booking_yesno_{feature}",
-                    on_change=(
-                        reset_previous_booking_history
-                        if feature == "is_repeated_guest"
-                        else None
-                    ),
-                    help=(
-                        "Select Yes if this guest has previously made a booking."
-                        if feature == "is_repeated_guest"
-                        else None
-                    )
+                    on_change=(reset_previous_booking_history if feature == "is_repeated_guest" else None),
+                    help=("Select Yes if this guest has previously made a booking." if feature == "is_repeated_guest" else None)
                 )
-
                 return
-
 
 
             # Categorical features
             if feature in categorical_features:
-
                 options = category_options[feature]
 
                 if pd.isna(default_value):
@@ -426,9 +298,6 @@ with tab1:
                     if default_value in options
                     else 0
                 )
-
-
-
                 
                 meal_labels = {
                     "BB": "Bed & Breakfast",
@@ -438,9 +307,7 @@ with tab1:
                     "Undefined": "Not Specified (Undefined)"
                 }
                 
-                
-                
-                
+
                 # DISPLAY USER-FRIENDLY CATEGORY LABELS
                 def display_category_option(value):
 
@@ -454,85 +321,32 @@ with tab1:
                             return f"{country.name} ({value})"
 
                         return value
-
                     return value
 
-                booking_inputs[feature] = st.selectbox(
-                    label,
-                    options=options,
-                    index=default_index,
-                    format_func=display_category_option,
-                    key=f"booking_{feature}"
-                )
-                
-                
-                
-            
-
-            
+                booking_inputs[feature] = st.selectbox(label, options=options, index=default_index, format_func=display_category_option, key=f"booking_{feature}")
 
 
 
             # Numerical features
             else:
-
                 if pd.isna(default_value):
                     default_value = numeric_defaults.get(feature, 0.0)
-
                 if pd.isna(default_value):
                     default_value = 0.0
 
-                
                 is_integer = feature in integer_features
 
                 if is_integer:
-                    booking_inputs[feature] = st.number_input(
-                        label,
-                        min_value=0,
-                        value=max(0, int(default_value)),
-                        step=1,
-                        key=f"booking_{feature}"
-                    )
+                    booking_inputs[feature] = st.number_input(label, min_value=0, value=max(0, int(default_value)), step=1, key=f"booking_{feature}")
                 else:
-                    booking_inputs[feature] = st.number_input(
-                        label,
-                        value=float(default_value),
-                        step=0.01,
-                        format="%.4f",
-                        key=f"booking_{feature}"
-                    )
-
-
+                    booking_inputs[feature] = st.number_input(label, value=float(default_value), step=0.01,format="%.4f", key=f"booking_{feature}")
 
 
         # STANDARD BOOKING DETAILS
         standard_columns = st.columns(4)
-
         for index, feature in enumerate(standard_features):
-
             with standard_columns[index % 4]:
-
                 render_feature_input(feature)
-
-
-        # ADVANCED / ENGINEERED FEATURES
-        if available_advanced_features:
-
-            with st.expander("🧠 Advanced / Engineered Features", expanded=False):
-
-                st.caption(
-                    "These features require additional "
-                    "booking history or feature engineering. "
-                    "The displayed values are examples "
-                    "from the training dataset."
-                )
-
-                advanced_columns = st.columns(2)
-
-                for index, feature in enumerate( available_advanced_features):
-                    with advanced_columns[index % 2]:
-                        render_feature_input(feature)
-
 
         # PREDICTION AND RANKING BUTTONS
         button_col1, button_col2 = st.columns(2)
@@ -549,52 +363,28 @@ with tab1:
     # AUTOMATIC STAY FEATURE CALCULATION
     if submitted or add_to_ranking:
         
-        
-        
-        # REQUIRE VALID CATEGORICAL SELECTIONS
-        required_fields = [
-            "market_segment",
-            "distribution_channel",
-            "country"
-        ]
-
-        missing_fields = [
-            field for field in required_fields
-            if booking_inputs.get(field) in (None, "Please Select")
-        ]
+        required_fields = ["market_segment", "distribution_channel", "country"]
+        missing_fields = [field for field in required_fields if booking_inputs.get(field) in (None, "Please Select")]
 
         if missing_fields:
-            labels = [
-                field.replace("_", " ").title()
-                for field in missing_fields
-            ]
-
-            st.error(
-                "Please select: " + ", ".join(labels)
-            )
+            labels = [field.replace("_", " ").title() for field in missing_fields]
+            
+            st.error("Please select: " + ", ".join(labels))
             st.stop()
-
 
         if check_out <= check_in:
             st.error("Check-out Date must be after Check-in Date.")
             st.stop()
         
-        
-        # VALIDATE BOOKING DATE
         if booking_date > check_in:
             st.error("Booking Date cannot be after Check-in Date.")
             st.stop()
 
-        # AUTOMATIC LEAD TIME CALCULATION
         booking_inputs["lead_time"] = lead_time_days
         
-        
-        
-        # AUTOMATIC GUEST FEATURE CALCULATION
         adults = int(booking_inputs["adults"])
         children = int(booking_inputs["children"])
         babies = int(booking_inputs["babies"])
-
         total_guests = adults + children + babies
 
         if total_guests == 0:
@@ -602,68 +392,33 @@ with tab1:
             st.stop()
 
         booking_inputs["total_guests"] = total_guests
-        booking_inputs["has_children"] = int(
-            children > 0 or babies > 0
-        )
+        booking_inputs["has_children"] = int(children > 0 or babies > 0)
         
+        previous_cancellations = int(booking_inputs["previous_cancellations"])
+        previous_not_canceled = int(booking_inputs["previous_bookings_not_canceled"])
+        total_previous_bookings = (previous_cancellations + previous_not_canceled)
         
-        
-        
-        
-        # AUTOMATIC BOOKING HISTORY CALCULATION
-        previous_cancellations = int(
-            booking_inputs["previous_cancellations"]
-        )
-
-        previous_not_canceled = int(
-            booking_inputs["previous_bookings_not_canceled"]
-        )
-
-        total_previous_bookings = (
-            previous_cancellations + previous_not_canceled
-        )
-        
-        
-        # VALIDATE REPEATED GUEST HISTORY
-        if (
-            booking_inputs["is_repeated_guest"] == 1
-            and total_previous_bookings == 0
-        ):
+        if (booking_inputs["is_repeated_guest"] == 1 and total_previous_bookings == 0):
+            
             st.error(
                 "Repeated Guest is set to Yes. "
                 "Please enter at least one previous booking."
             )
             st.stop()
             
-            
-            
-
-        booking_inputs["has_booking_history"] = int(
-            total_previous_bookings > 0
-        )
-
+        booking_inputs["has_booking_history"] = int(total_previous_bookings > 0)
         booking_inputs["historical_cancellation_rate"] = (
             previous_cancellations / total_previous_bookings
             if total_previous_bookings > 0
             else 0.0
         )
 
-
-
-        # Total number of nights
         total_nights = (check_out - check_in).days
-
-        # Saturday and Sunday nights
-        weekend_nights = sum(
-            (check_in + timedelta(days=i)).weekday() >= 5
-            for i in range(total_nights)
-        )
-
+        weekend_nights = sum((check_in + timedelta(days=i)).weekday() >= 5 for i in range(total_nights))
         weekday_nights = total_nights - weekend_nights
 
-        # Arrival month and season
         arrival_month = check_in.month
-
+        
         if arrival_month in [12, 1, 2]:
             arrival_season = "Winter"
         elif arrival_month in [3, 4, 5]:
@@ -692,50 +447,35 @@ with tab1:
             st.error(f"Missing model features: {sorted(missing_features)}")
             st.stop()
         
-                # AUTOMATIC ADR ESTIMATION
+        # AUTOMATIC ADR ESTIMATION
         try:
             adr_medians = load_hotel_adr_medians()
-
-            adr = float(
-                adr_medians[booking_inputs["hotel"]]
-            )
+            adr = float(adr_medians[booking_inputs["hotel"]])
 
         except (FileNotFoundError, ValueError, KeyError) as error:
-            st.error(
-                f"Unable to estimate ADR: {error}"
-            )
+            st.error(f"Unable to estimate ADR: {error}")
             st.stop()
 
 
 
-
-    # STORE BOOKINGS FOR RANKING
-    # Initialize booking list
+    # STORE BOOKINGS FOR RANKING _ Initialize booking list
     if "ranking_bookings" not in st.session_state:
         st.session_state["ranking_bookings"] = []
 
-
     if add_to_ranking:
-
 
         new_booking = booking_inputs.copy()     # Copy the 29 ML input features
         new_booking["adr"] = float(adr)     # Add extra revenue information
-
 
         if "next_booking_id" not in st.session_state:     # Generate a unique booking ID
             st.session_state["next_booking_id"] = 1
 
         booking_number = st.session_state["next_booking_id"]
-
         new_booking["booking_id"] = (f"BK-{booking_number:03d}")
 
-
         st.session_state["ranking_bookings"].append(new_booking)      # Store the booking
-
         st.session_state["next_booking_id"] += 1     # Update the next ID
-
         st.success(f"Booking BK-{booking_number:03d} added to Ranking List!")
-
 
 
 
@@ -745,7 +485,6 @@ with tab1:
         booking_inputs["adr"] = adr
 
         try:
-
             result = calculate_revenue_at_risk(booking_data=booking_inputs, model_name=selected_model)
             prediction = result.iloc[0]
 
@@ -753,7 +492,6 @@ with tab1:
             left_space, result_center, right_space = st.columns([1.5, 2, 1.5])
 
             with result_center:
-
                 with st.container(border=True):
                     
                     st.markdown("**Prediction Results**")
@@ -762,22 +500,15 @@ with tab1:
                     col1, col2 = st.columns(2)
 
                     with col1:
-                        st.metric(
-                            "Cancellation Probability",
-                            f"{prediction['Cancellation Probability (%)']:.2f}%"
-                        )
+                        st.metric("Cancellation Probability" f"{prediction['Cancellation Probability (%)']:.2f}%")
 
                     with col2:
-                        st.metric(
-                            "Risk Level",
-                            prediction["Risk Level"]
-                        )
+                        st.metric("Risk Level", prediction["Risk Level"])
 
                     st.divider()
 
                     # RISK LEVEL LEGEND
                     st.markdown("**Risk Level Guide**")
-
                     low_col, medium_col, high_col = st.columns(3)
                     
                     with low_col:
@@ -792,7 +523,7 @@ with tab1:
 
 
 
-            # STEP 27.3: SHAP LOCAL EXPLANATION UI
+            # SHAP LOCAL EXPLANATION UI
             st.divider()
             st.subheader("🔍 SHAP Local Explanation")
             st.write(
@@ -803,33 +534,16 @@ with tab1:
 
             # SHAP supports CatBoost and Logistic Regression
             if selected_model in ["CatBoost", "Logistic Regression", "Random Forest", "FNN"]:
-
                 try:
                     with st.spinner("Calculating SHAP explanation..."):
-                        explanation = explain_prediction(
-                            booking_data=booking_inputs,
-                            model_name=selected_model,
-                            top_n=10
-                        )
+                        explanation = explain_prediction(booking_data=booking_inputs, model_name=selected_model, top_n=10)
                     
                     shap_df = explanation["SHAP Explanation"].copy()
 
-
-                    # DISPLAY SHAP EXPLANATION TABLE
                     st.markdown("**Top 10 Features Affecting This Booking**")
 
-                    display_df = shap_df[
-                        ["Feature", "Feature Value", "SHAP Value", "Impact Direction"]
-                    ].copy()
-
-                    # USER-FRIENDLY FEATURE NAMES
-                    display_df["Feature"] = (
-                        display_df["Feature"]
-                        .str.replace("_", " ", regex=False)
-                        .str.title()
-                    )
-
-                    # SIMPLIFY CANCELLATION RISK DIRECTION
+                    display_df = shap_df[["Feature", "Feature Value", "SHAP Value", "Impact Direction"]].copy()
+                    display_df["Feature"] = (display_df["Feature"].str.replace("_", " ", regex=False).str.title())
                     display_df["Impact Direction"] = (
                         display_df["Impact Direction"].replace({
                             "Increases Cancellation Risk": "Increase",
@@ -837,10 +551,8 @@ with tab1:
                             "No Impact": "No Change"
                         })
                     )
-
-                    display_df = display_df.rename(
-                        columns={"Impact Direction": "Cancellation Risk"}
-                    )
+                    
+                    display_df = display_df.rename(columns={"Impact Direction": "Cancellation Risk"})
 
                     # CENTER ALIGN TABLE
                     styled_table = (
@@ -875,33 +587,15 @@ with tab1:
                         ])
                     )
 
-                    st.markdown(
-                        styled_table.to_html(),
-                        unsafe_allow_html=True
-                    )
+                    st.markdown(styled_table.to_html(), unsafe_allow_html=True)
                     
                     
-                    
-
-
                     # DISPLAY SHAP BAR CHART
                     st.markdown("**Feature Contributions**")
-
                     chart_df = shap_df[["Feature", "SHAP Value"]].copy()
-
-                    chart_df["Feature"] = (
-                        chart_df["Feature"]
-                        .str.replace("_", " ", regex=False)
-                        .str.title()
-                    )
-
+                    chart_df["Feature"] = (chart_df["Feature"].str.replace("_", " ", regex=False).str.title())
                     chart_df = chart_df.set_index("Feature")
-
-                    st.bar_chart(
-                        chart_df,
-                        horizontal=True,
-                        height=400
-                    )
+                    st.bar_chart(chart_df, horizontal=True, height=400)
 
 
                 except Exception as error:
@@ -913,13 +607,13 @@ with tab1:
 
 
 
-# TAB 2: BOOKING PRIORITY RANKING
+
+### ------- TAB 2: BOOKING PRIORITY RANKING ------- ###
 
 with tab2:
 
     st.header("📋 Booking Priority Ranking")
     
-    # RANKING MODEL SELECTION
     ranking_model = st.radio(
         "Select Ranking Model",
         options=model_options,
@@ -929,19 +623,15 @@ with tab2:
         key="tab2_ranking_model"
     )
 
-    # GET SAVED BOOKINGS
     bookings = st.session_state.get("ranking_bookings", [])
 
-    # CHECK BOOKING LIST
     if len(bookings) == 0:
         st.warning(
             "No bookings have been added yet. "
             "Go to Tab 1, enter booking information, "
             "and click 'Add Booking to Ranking List'."
         )
-
     else:
-
         # RANK AND CLEAR BUTTONS
         col1, col2 = st.columns(2)
 
@@ -950,7 +640,6 @@ with tab2:
 
         with col2:
             clear_bookings = st.button("🗑️ Clear Booking List", use_container_width=True)
-
 
 
         # CLEAR BOOKING LIST
@@ -981,10 +670,7 @@ with tab2:
 
 
         # 7. DISPLAY VALID RANKING RESULTS
-        current_booking_ids = [
-            booking["booking_id"]
-            for booking in bookings
-        ]
+        current_booking_ids = [booking["booking_id"] for booking in bookings]
 
         results_are_current = (
             "ranking_results" in st.session_state
@@ -1001,8 +687,6 @@ with tab2:
             total_bookings = len(ranked_results)
             high_risk_count = (ranked_results["Risk Level"] == "High Risk").sum()
             total_revenue_at_risk = (ranked_results["Expected Revenue at Risk"].sum())
-
-
             col1, col2, col3 = st.columns(3)
 
             with col1:
@@ -1015,11 +699,10 @@ with tab2:
                 st.metric("Total Expected Revenue at Risk",f"{total_revenue_at_risk:,.2f}")
 
 
-
             # DISPLAY PRIORITY RANKING
             st.subheader("Booking Priority Ranking Results")
 
-                        # RANKING RESULTS TABLE
+            # RANKING RESULTS TABLE
             display_columns = [
                 "Priority Rank",
                 "Booking ID",
@@ -1094,16 +777,13 @@ with tab2:
                 ])
             )
 
-            st.markdown(
-                styled_ranking.to_html(),
-                unsafe_allow_html=True
-            )
+            st.markdown(styled_ranking.to_html(), unsafe_allow_html=True)
 
 
 
 
 
-# TAB 3 - MODEL PERFORMANCE
+### ------- TAB 3 : MODEL PERFORMANCE ------- ###
 
 with tab3:
 
@@ -1116,15 +796,7 @@ with tab3:
         df = get_model_performance().drop(columns=["Version"])
         df = df.rename(columns={"F1-score": "F1", "PR-AUC (AP)": "PR-AUC"})
         
-        higher_better = [
-            "Accuracy",
-            "Precision",
-            "Recall",
-            "F1",
-            "ROC-AUC",
-            "PR-AUC",
-            "Overall Score"
-        ]
+        higher_better = ["Accuracy", "Precision", "Recall", "F1", "ROC-AUC", "PR-AUC", "Overall Score"]
 
         styled_table = (
             df.style
@@ -1173,8 +845,8 @@ with tab3:
         # ROC AND PRECISION-RECALL CURVES
         st.divider()
         st.subheader("ROC & Precision-Recall Curves")
-
         @st.cache_data(show_spinner=False)
+        
         def get_curve_data():
             validation_path = Path(__file__).resolve().parent.parent / "processed_data" / "cp_validation.csv"
             validation_df = pd.read_csv(validation_path)
@@ -1254,10 +926,7 @@ with tab3:
                 st.markdown(f"**{model}**")
 
                 model_df = comparison_df[comparison_df["Model"] == model]
-                table = model_df.set_index("Metric").loc[
-                    metrics, ["Default", "Tuned / Selected"]
-                ].T
-
+                table = model_df.set_index("Metric").loc[metrics, ["Default", "Tuned / Selected"]].T
                 table.index = ["Default", "Tuned"]
                 table.columns = ["Accuracy", "Precision", "Recall", "F1", "ROC-AUC", "PR-AUC"]
 
@@ -1289,32 +958,21 @@ with tab3:
                 )
 
                 st.markdown(styled.to_html(), unsafe_allow_html=True)
-                
                 score_row = model_df.loc[model_df["Metric"] == "Overall Score"].iloc[0]
 
 
         
-        
-        
         # CONFUSION MATRICES
         st.divider()
         st.subheader("Confusion Matrices")
-
         @st.cache_data(show_spinner=False)
+        
         def get_confusion_matrix(model_name):
             validation_path = Path(__file__).resolve().parent.parent / "processed_data" / "cp_validation.csv"
             validation_df = pd.read_csv(validation_path)
+            predictions = predict_cancellation(validation_df.drop(columns=["is_canceled"]), model_name=model_name)
 
-            predictions = predict_cancellation(
-                validation_df.drop(columns=["is_canceled"]),
-                model_name=model_name
-            )
-
-            return confusion_matrix(
-                validation_df["is_canceled"],
-                predictions["Predicted Cancellation"],
-                labels=[0, 1]
-            )
+            return confusion_matrix(validation_df["is_canceled"], predictions["Predicted Cancellation"], labels=[0, 1])
 
         models = ["Logistic Regression", "Random Forest", "CatBoost", "FNN"]
         row1 = st.columns(2)
@@ -1328,7 +986,7 @@ with tab3:
                 with st.spinner(f"Loading {model}..."):
                     cm = get_confusion_matrix(model)
 
-                # Original order: [[TN, FP], [FN, TP]]
+
                 tn, fp, fn, tp = cm.ravel()
 
                 # Positive first, Negative second
@@ -1378,32 +1036,27 @@ with tab3:
                         }
                     ])
                 )
-
-                st.markdown(
-                    styled_cm.to_html(),
-                    unsafe_allow_html=True
-                )
+                
+                st.markdown(styled_cm.to_html(), unsafe_allow_html=True)
         
         
         
         # GLOBAL FEATURE IMPORTANCE
         st.divider()
         st.subheader("Global Feature Importance")
-
         @st.cache_data(show_spinner=False)
+        
         def get_global_importance(model_name):
 
             # Use the same 600 validation bookings for all models
             validation_path = Path(__file__).resolve().parent.parent / "processed_data" / "cp_validation.csv"
             df = pd.read_csv(validation_path).sample(n=2000, random_state=42)
-
             X = df.drop(columns=["is_canceled"])
             y = df["is_canceled"]
 
             # Original model performance
             original_prob = predict_cancellation(X, model_name)["Cancellation Probability"]
             baseline_auc = roc_auc_score(y, original_prob)
-
             rng = np.random.default_rng(42)
             importance = []
 
@@ -1414,19 +1067,10 @@ with tab3:
                 for _ in range(2):
                     X_shuffled = X.copy()
                     X_shuffled[feature] = rng.permutation(X[feature].to_numpy())
+                    shuffled_prob = predict_cancellation(X_shuffled, model_name)["Cancellation Probability"]
+                    auc_drops.append(baseline_auc - roc_auc_score(y, shuffled_prob))
 
-                    shuffled_prob = predict_cancellation(
-                        X_shuffled, model_name
-                    )["Cancellation Probability"]
-
-                    auc_drops.append(
-                        baseline_auc - roc_auc_score(y, shuffled_prob)
-                    )
-
-                importance.append({
-                    "Feature": feature,
-                    "Importance": np.mean(auc_drops)
-                })
+                importance.append({"Feature": feature, "Importance": np.mean(auc_drops)})
 
             return pd.DataFrame(importance).nlargest(10, "Importance")
 
@@ -1442,14 +1086,8 @@ with tab3:
                 with st.spinner(f"Calculating {model} importance..."):
                     importance_df = get_global_importance(model)
 
-                st.bar_chart(
-                    importance_df.set_index("Feature")["Importance"],
-                    horizontal=True,
-                    height=350
-                )
+                st.bar_chart(importance_df.set_index("Feature")["Importance"], horizontal=True, height=350)
                 
-                
-        
-        
+
     except (FileNotFoundError, ValueError, KeyError, AssertionError) as error:
         st.error(f"Unable to load model performance: {error}")

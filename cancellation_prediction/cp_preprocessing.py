@@ -9,33 +9,18 @@ from sklearn.impute import SimpleImputer
 from sklearn.preprocessing import OneHotEncoder, StandardScaler
 
 
-# STEP 1: LOAD DATASET
+
 project_root = Path(__file__).resolve().parent.parent
 file_path = project_root / "processed_data" / "0_base_clean.csv"
 df = pd.read_csv(file_path)
 
 print(f"Dataset Shape: {df.shape}")
 print(f"\nFirst 5 Rows:\n{df.head()}")
-
-
-# DATASET INFORMATION
-print("\nDataset Information:")
-df.info()
-
-# MISSING VALUES
-print("\nMissing Values:")
-print(df.isnull().sum().sort_values(ascending=False))
-
-# DUPLICATE RECORDS
-print("\nDuplicate Records:")
-print(df.duplicated().sum())
-
-# TARGET DISTRIBUTION
-print("\nCancellation Counts:")
-print(df["is_canceled"].value_counts())
-
-print("\nCancellation Percentage:")
-print(df["is_canceled"].value_counts(normalize=True).mul(100).round(2))
+print("\nDataset Information:" + str(df.info()))
+print("\nMissing Values:" + str(df.isnull().sum().sort_values(ascending=False).iloc[0]))
+print("\nDuplicate Records:" + str(df.duplicated().sum()))
+print("\nCancellation Counts:" + str(df["is_canceled"].value_counts().iloc[1]))
+print("\nCancellation Percentage:" + str(df["is_canceled"].value_counts(normalize=True).mul(100).round(2).iloc[1]))
 
 
 # LIST ALL COLUMNS
@@ -51,7 +36,8 @@ print(f"\nShape After Leakage Removal: {df_cp.shape}")
 
 
 
-# FEATURE ENGINEERING
+
+### ------- FEATURE ENGINEERING ------ ###
 
 # 1. Has Children / Babies
 df_cp["has_children"] = ((df_cp["children"] + df_cp["babies"]) > 0).astype(int)
@@ -83,19 +69,13 @@ df_cp["stays_in_week_nights"] = (df_cp["total_stay_nights"] - df_cp["stays_in_we
 df_cp["is_weekend_arrival"] = (arrival_dates.dt.dayofweek.isin([5, 6]).astype(int))
 
 
-
 # Recalculate Weekend Stay Ratio using corrected weekend nights
-df_cp["weekend_stay_ratio"] = (
-    df_cp["stays_in_weekend_nights"]
-    / df_cp["total_stay_nights"].replace(0, np.nan)
-).fillna(0)
-
+df_cp["weekend_stay_ratio"] = (df_cp["stays_in_weekend_nights"] / df_cp["total_stay_nights"].replace(0, np.nan)).fillna(0)
 
 
 print(f"\nShape After Feature Engineering: {df_cp.shape}")
 engineered_features = ["has_children", "has_booking_history", "historical_cancellation_rate", "has_agent", "has_company", "weekend_stay_ratio"]
 print(f"\nNew Engineered Features:\n{df_cp[engineered_features].head()}")
-
 
 
 # FEATURE AVAILABILITY AUDIT
@@ -147,8 +127,8 @@ print("\nTarget Shape:" + str(y.shape))
 
 
 
-# TRAIN / VALIDATION / TEST SPLIT
 
+### ------- TRAIN / VALIDATION / TEST SPLIT ------- ###
 
 # Preserve original split grouping before weekend corrections
 X_original = X.copy()
@@ -207,9 +187,6 @@ y_test = y.loc[(initial_split == 2) & keep_original_split].copy()
 print("Excluded Overlapping Bookings:", (~keep_original_split).sum())
 
 
-
-
-
 # CHECK SPLITTING RESULTS
 print("\nData Splitting Results:")
 
@@ -237,7 +214,6 @@ assert val_groups.isdisjoint(test_groups)
 print("\nGroup Overlap Check: Passed")
 
 
-
 # IDENTIFY FEATURE TYPES
 categorical_features = X_train.select_dtypes(include=["object", "category"]).columns.tolist()
 numerical_features = X_train.select_dtypes(include=["number"]).columns.tolist()
@@ -250,7 +226,8 @@ print("\nTotal Features:" + str(len(categorical_features) + len(numerical_featur
 
 
 
-# MODEL-SPECIFIC PREPROCESSING
+
+### ------- MODEL-SPECIFIC PREPROCESSING ------- ###
 
 # Pipeline A: Logistic Regression + ANN
 numerical_scaled = Pipeline([("imputer", SimpleImputer(strategy="median")),("scaler", StandardScaler())])
@@ -285,7 +262,8 @@ print("Pipeline C: CatBoost")
 
 
 
-# TEST PREPROCESSING PIPELINES
+
+### ------- TEST PREPROCESSING PIPELINES ------ ###
 
 # Logistic Regression + ANN
 X_train_scaled = preprocessor_lr_ann.fit_transform(X_train)
@@ -315,11 +293,12 @@ print("\nAll Preprocessing Pipelines Tested Successfully!")
 
 
 
-# SAVE SPLIT DATASETS
+
+### ------- SAVE SPLIT DATASETS ------- ###
+
 output_folder = project_root / "processed_data"
 output_folder.mkdir(parents=True, exist_ok=True)
 
-# Include target column in each dataset
 train_data = X_train.copy()
 train_data["is_canceled"] = y_train
 
@@ -329,11 +308,10 @@ val_data["is_canceled"] = y_val
 test_data = X_test.copy()
 test_data["is_canceled"] = y_test
 
-# Save CSV files
+
 train_data.to_csv(output_folder / "cp_train.csv", index=False)
 val_data.to_csv(output_folder / "cp_validation.csv", index=False)
 test_data.to_csv(output_folder / "cp_test.csv", index=False)
-
 print("\nCancellation Prediction Datasets Saved!")
 print("Location:", output_folder)
 print("Training:", train_data.shape)

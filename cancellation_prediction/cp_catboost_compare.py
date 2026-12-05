@@ -1,19 +1,10 @@
 
-# ==========================================
-# STEP 17C.4: EVALUATE TUNED CATBOOST
-# ==========================================
 
 import pandas as pd
 import joblib
+import json
 from pathlib import Path
-from sklearn.metrics import (
-    accuracy_score,
-    precision_score,
-    recall_score,
-    f1_score,
-    roc_auc_score,
-    average_precision_score
-)
+from sklearn.metrics import accuracy_score, precision_score, recall_score, f1_score, roc_auc_score, average_precision_score
 
 # Project paths
 project_root = Path(__file__).resolve().parent.parent
@@ -22,14 +13,10 @@ model_folder = project_root / "cancellation_prediction" / "saved_models"
 
 # Load validation data
 val_df = pd.read_csv(data_folder / "cp_validation.csv")
-
 y_val = val_df["is_canceled"]
 
 # Load saved CatBoost model and preprocessing information
-model_package = joblib.load(
-    model_folder / "catboost_tuned_v1.joblib"
-)
-
+model_package = joblib.load(model_folder / "catboost_tuned_v1.joblib")
 tuned_model = model_package["model"]
 X_val = val_df[model_package["feature_columns"]].copy()
 
@@ -55,7 +42,7 @@ results = {
     "PR-AUC": average_precision_score(y_val, y_proba)
 }
 
-print("\nSTEP 17C.4: Tuned CatBoost Evaluation")
+print("\nTuned CatBoost Evaluation")
 
 for metric, value in results.items():
     print(f"{metric}: {value:.4f}")
@@ -63,14 +50,7 @@ for metric, value in results.items():
 
 
 
-
-
-
-# ==========================================
-# STEP 17C.5: SAVE TUNED CATBOOST RESULTS
-# ==========================================
-
-import json
+### ------- SAVE TUNED CATBOOST RESULTS ------- ###
 
 results_folder = project_root / "cancellation_prediction" / "results"
 results_folder.mkdir(parents=True, exist_ok=True)
