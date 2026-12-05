@@ -104,6 +104,7 @@ SEGMENTATION_MODEL_PARAMETERS = {
     "Agglomerative Clustering": {"linkage": "ward"},
 }
 
+AGGLOMERATIVE_SAMPLE_LIMIT = 2000
 EVALUATION_SAMPLE_SIZE = 3000
 EVALUATION_VERSION = 2
 
@@ -191,16 +192,31 @@ def run_clustering(
     k = spec.default_clusters if k is None else int(k)
     if not 2 <= k < n:
         raise ValueError(f"Choose a cluster count from 2 to {n - 1:,}.")
+    hierarchical = algorithm == "Agglomerative Clustering"
+    if hierarchical:
+        # Ward linkage allocates pairwise distances with quadratic memory use.
+        sample_limit = min(sample_limit, AGGLOMERATIVE_SAMPLE_LIMIT)
     fit_size = min(n, max(sample_limit, k + 1))
+    minimum_fit_size = max(250, k + 1)
     rng = np.random.RandomState(random_state)
-    fit_rows = rng.choice(n, size=fit_size, replace=False) if fit_size < n else np.arange(n)
     numeric_weight = numeric_feature_weight(segment, attributes)
-    X, matrix, numeric, categorical = prepare_matrix(
-        df, attributes, numeric_weight=numeric_weight, fit_rows=fit_rows
-    )
-    labels, fitted_labels, model = fit_partition(
-        algorithm, X, matrix, numeric, categorical, k, random_state, fit_rows=fit_rows, params=params
-    )
+
+    while True:
+        fit_rows = rng.choice(n, size=fit_size, replace=False) if fit_size < n else np.arange(n)
+        X, matrix, numeric, categorical = prepare_matrix(
+            df, attributes, numeric_weight=numeric_weight, fit_rows=fit_rows
+        )
+        try:
+            labels, fitted_labels, model = fit_partition(
+                algorithm, X, matrix, numeric, categorical, k, random_state, fit_rows=fit_rows, params=params
+            )
+        except MemoryError:
+            if not hierarchical or fit_size <= minimum_fit_size:
+                raise
+            del X, matrix
+            fit_size = max(minimum_fit_size, fit_size // 2)
+        else:
+            break
     if len(np.unique(fitted_labels)) != k:
         raise ValueError("Model did not produce the requested K distinct clusters. Try another K or attributes.")
     labels[fit_rows] = fitted_labels
@@ -403,6 +419,8 @@ if page == "Segmentation":
 
     can_run = len(selected) >= 2 and valid_cluster_count and not model_unavailable
     config = (algorithm, cluster_count, tuple(selected))
+    if algorithm == "Agglomerative Clustering":
+        config += (AGGLOMERATIVE_SAMPLE_LIMIT,)
     results = st.session_state.setdefault("segment_results", {})
     run_errors = st.session_state.setdefault("segment_run_errors", {})
     result = results.get(segment)
@@ -511,7 +529,13 @@ if page == "Segmentation":
         m1.metric("Silhouette", "N/A" if pd.isna(metrics["silhouette"]) else f"{metrics['silhouette']:.4f}")
         m2.metric("Davies-Bouldin", "N/A" if pd.isna(metrics["davies_bouldin"]) else f"{metrics['davies_bouldin']:.4f}")
         m3.metric("Calinski-Harabasz", "N/A" if pd.isna(metrics["calinski_harabasz"]) else f"{metrics['calinski_harabasz']:.2f}")
-        st.caption(f"Internal metrics use {metrics['evaluation_sample']:,} fitted records.")
+        if metrics["algorithm"] == "Agglomerative Clustering" and len(metrics["fit_rows"]) < len(clustered):
+            st.caption(
+                f"Fitted on {len(metrics['fit_rows']):,} records. Remaining records are assigned "
+                "to the nearest fitted cluster center."
+            )
+        else:
+            st.caption(f"Internal metrics use {metrics['evaluation_sample']:,} fitted records.")
         m4.metric("Smallest Cluster", f"{metrics['smallest_cluster_pct']:.2f}%")
 
         st.markdown("#### Cluster Profile")
