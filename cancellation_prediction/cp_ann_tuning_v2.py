@@ -539,7 +539,7 @@ print("\nLoad Default FNN Baseline")
 
 default_df = pd.read_csv(results_folder / "default_baseline_results.csv")
 
-# Find the FNN/ANN baseline row
+# Find the FNN baseline row, including historical model labels
 model_names = default_df["Model"].astype(str)
 
 fnn_mask = model_names.str.contains(r"\bFNN\b|\bANN\b|Neural", case=False, regex=True, na=False)

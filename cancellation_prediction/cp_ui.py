@@ -185,21 +185,13 @@ with tab1:
         }
 
         history_features = {"has_booking_history", "historical_cancellation_rate"}
-        advanced_features = set()
         guest_features = {"total_guests", "has_children"}
         standard_features = [
             feature for feature in feature_columns
-            if feature not in advanced_features
-            and feature not in date_features
+            if feature not in date_features
             and feature not in guest_features
             and feature not in history_features
         ]
-
-        available_advanced_features = [
-            feature for feature in feature_columns
-            if feature in advanced_features
-        ]
-
 
 
         # REUSABLE FEATURE INPUT
@@ -500,7 +492,7 @@ with tab1:
                     col1, col2 = st.columns(2)
 
                     with col1:
-                        st.metric("Cancellation Probability" f"{prediction['Cancellation Probability (%)']:.2f}%")
+                        st.metric("Cancellation Probability", f"{prediction['Cancellation Probability (%)']:.2f}%")
 
                     with col2:
                         st.metric("Risk Level", prediction["Risk Level"])
@@ -958,7 +950,6 @@ with tab3:
                 )
 
                 st.markdown(styled.to_html(), unsafe_allow_html=True)
-                score_row = model_df.loc[model_df["Metric"] == "Overall Score"].iloc[0]
 
 
         

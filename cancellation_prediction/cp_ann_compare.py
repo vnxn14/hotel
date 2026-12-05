@@ -71,7 +71,7 @@ X_val_ann = ann_preprocessor.transform(X_val).astype("float32")
 tf.keras.backend.clear_session()
 tf.keras.utils.set_random_seed(42)
 
-# Build selected ANN
+# Build selected FNN
 model = Sequential()
 model.add(Input(shape=(X_train_ann.shape[1],)))
 
