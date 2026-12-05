@@ -1,13 +1,17 @@
 from __future__ import annotations
 
 import warnings
-warnings.filterwarnings("ignore")
+
+if __name__ == "__main__":
+    warnings.filterwarnings("ignore")
+
 import time
 from pathlib import Path
 import numpy as np
 import pandas as pd
 import streamlit as st
 import plotly.express as px
+from sklearn import config_context
 from sklearn.compose import ColumnTransformer
 from sklearn.preprocessing import StandardScaler, OneHotEncoder
 from sklearn.impute import SimpleImputer
@@ -28,7 +32,8 @@ try:
 except Exception:
     KPROTOTYPES_AVAILABLE = False
 
-st.set_page_config(page_title="Hotel Intelligence System", page_icon="🏨", layout="wide")
+if __name__ == "__main__":
+    st.set_page_config(page_title="Hotel Intelligence System", page_icon="🏨", layout="wide")
 
 
 EXCLUDED_MODEL_COLUMNS = {
@@ -110,8 +115,11 @@ def score_clustering(matrix: np.ndarray, labels: np.ndarray, max_eval_rows: int 
     if len(np.unique(y_eval)) < 2 or len(np.unique(y_eval)) >= len(y_eval):
         return {"silhouette": np.nan, "davies_bouldin": np.nan, "calinski_harabasz": np.nan}
     dense_eval = X_eval.toarray() if hasattr(X_eval, "toarray") else np.asarray(X_eval)
+    # Compute pairwise distances in chunks to keep the dashboard's memory use bounded.
+    with config_context(working_memory=16):
+        silhouette = silhouette_score(dense_eval, y_eval)
     return {
-        "silhouette": float(silhouette_score(dense_eval, y_eval)),
+        "silhouette": float(silhouette),
         "davies_bouldin": float(davies_bouldin_score(dense_eval, y_eval)),
         "calinski_harabasz": float(calinski_harabasz_score(dense_eval, y_eval)),
     }
@@ -326,37 +334,45 @@ def calculate_model_rank(successful: pd.DataFrame) -> pd.DataFrame:
     return rank.sort_values("rank_score", ascending=True, kind="stable")
 
 
-st.markdown("""
-<style>
-.block-container {
-    padding-top: 1.5rem;
-}
+if __name__ == "__main__":
+    st.markdown("""
+    <style>
+    .block-container {
+        padding-top: 1.5rem;
+    }
 
-.metric-card {
-    border: 1px solid #333;
-    border-radius: 12px;
-    padding: 14px;
-}
+    .metric-card {
+        border: 1px solid #333;
+        border-radius: 12px;
+        padding: 14px;
+    }
 
-</style>
-""", unsafe_allow_html=True)
-st.title("🏨 Hotel Booking & Guest Intelligence System")
-st.caption("Independent Booking & Guest Clustering • Four Algorithms • Interactive Cluster Visualization")
+    </style>
+    """, unsafe_allow_html=True)
+    st.title("🏨 Hotel Booking & Guest Intelligence System")
+    st.caption("Independent Booking & Guest Clustering • Four Algorithms • Interactive Cluster Visualization")
 
-with st.sidebar:
-    st.header("System Navigation")
-    navigation_items = [
-        ("Segmentation", "🎯 Segmentation"),
-        ("Model Comparison & Reporting", "⚖️ Model Comparison & 📑 Reporting "),
-    ]
-    if st.session_state.get("active_page") not in {key for key, _ in navigation_items}:
-        st.session_state.active_page = "Segmentation"
-    for page_key, button_label in navigation_items:
-        if st.button(button_label, key=f"nav_{page_key}", use_container_width=True,
-                     type="primary" if st.session_state.active_page == page_key else "secondary"):
-            st.session_state.active_page = page_key
-            st.rerun()
-    page = st.session_state.active_page
+    with st.sidebar:
+        st.header("System Navigation")
+        navigation_items = [
+            ("Segmentation", "🎯 Segmentation"),
+            ("Model Comparison & Reporting", "⚖️ Model Comparison & 📑 Reporting "),
+        ]
+        if st.session_state.get("active_page") not in {key for key, _ in navigation_items}:
+            st.session_state.active_page = "Segmentation"
+        for page_key, button_label in navigation_items:
+            if st.button(button_label, key=f"nav_{page_key}", use_container_width=True,
+                         type="primary" if st.session_state.active_page == page_key else "secondary"):
+                st.session_state.active_page = page_key
+                st.rerun()
+        page = st.session_state.active_page
+else:
+    page = st.radio(
+        "Segmentation view",
+        ["Segmentation", "Model Comparison & Reporting"],
+        horizontal=True,
+        key="segmentation_view",
+    )
 
 
 dataset_path = Path(__file__).resolve().parent / "data" / "hotel_bookings.csv"
@@ -385,10 +401,10 @@ try:
         st.session_state.processed_df = add_party_composition(st.session_state.processed_df)
 except FileNotFoundError:
     st.error("Add `data/hotel_bookings.csv` to the project and reload the app.")
-    st.stop()
+    page = None
 except (OSError, ValueError, TypeError, OverflowError) as exc:
     st.error(f"Could not prepare the hotel bookings dataset. {exc}")
-    st.stop()
+    page = None
 
 
 if page == "Segmentation":
@@ -447,7 +463,7 @@ if page == "Segmentation":
             )
             profiles = profile_table(clustered, segment, attributes=selected)
         except Exception as exc:
-            st.error(f"Clustering failed. {exc}")
+            st.error(f"Clustering failed. {str(exc) or type(exc).__name__}")
         else:
             results = st.session_state.get("segment_results", {})
             results[segment] = {

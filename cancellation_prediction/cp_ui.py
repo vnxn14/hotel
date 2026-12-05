@@ -601,7 +601,7 @@ with tab1:
                 except Exception as error:
                     st.warning(f"Prediction completed, but SHAP explanation could not be displayed: {error}")
 
-        except (ValueError, TypeError, KeyError) as error:
+        except (ValueError, TypeError, KeyError, ModuleNotFoundError) as error:
             st.error(f"Prediction failed: {error}")
 
 
@@ -665,7 +665,7 @@ with tab2:
                     for booking in bookings
                 ]
 
-            except (ValueError, TypeError, KeyError) as error:
+            except (ValueError, TypeError, KeyError, ModuleNotFoundError) as error:
                 st.error(f"Booking ranking failed: {error}")
 
 
@@ -1089,5 +1089,10 @@ with tab3:
                 st.bar_chart(importance_df.set_index("Feature")["Importance"], horizontal=True, height=350)
                 
 
+    except ModuleNotFoundError as error:
+        st.warning(
+            "Install the packages listed in requirements.txt to load the cancellation model charts. "
+            f"Missing package: {error.name}."
+        )
     except (FileNotFoundError, ValueError, KeyError, AssertionError) as error:
         st.error(f"Unable to load model performance: {error}")

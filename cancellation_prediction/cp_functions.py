@@ -2,9 +2,6 @@
 import numpy as np
 import pandas as pd
 import joblib
-import tensorflow as tf
-import shap
-from catboost import Pool
 from pathlib import Path
 from functools import lru_cache
 from scipy.special import expit
@@ -78,6 +75,8 @@ def load_selected_model(model_name):
         
         if not preprocessor_path.exists():
             raise FileNotFoundError(f"FNN preprocessor not found: {preprocessor_path}")
+
+        import tensorflow as tf
 
         model = tf.keras.models.load_model(model_path,compile=False)
         preprocessor = joblib.load(preprocessor_path)
@@ -314,6 +313,8 @@ def load_logistic_shap():
     background_processed = np.asarray(preprocessor.transform(background), dtype=float)
 
     # Create SHAP LinearExplainer
+    import shap
+
     explainer = shap.LinearExplainer(classifier, background_processed)
 
     # Map encoded columns to original features
@@ -399,6 +400,8 @@ def load_random_forest_shap():
     required_features = list(pipeline.feature_names_in_)
 
     # Create Tree SHAP Explainer
+    import shap
+
     explainer = shap.TreeExplainer(classifier, feature_perturbation="tree_path_dependent", model_output="raw")
 
     # Map encoded features to original features
@@ -552,6 +555,8 @@ def load_fnn_shap():
     # Use a small, reproducible background sample
     background = train_df.sample(n=min(12, len(train_df)), random_state=42)
     background_encoded = encode_features(background)
+    import shap
+
     explainer = shap.KernelExplainer(predict_fnn_probability, background_encoded, link="identity")
 
     return (explainer, encode_features, predict_fnn_probability, required_features)
@@ -665,6 +670,8 @@ def load_fnn_shap():
     # Use a small, reproducible background sample
     background = train_df.sample(n=min(12, len(train_df)), random_state=42)
     background_encoded = encode_features(background)
+    import shap
+
     explainer = shap.KernelExplainer( predict_fnn_probability, background_encoded, link="identity")
 
     return (explainer, encode_features, predict_fnn_probability, required_features)
@@ -777,6 +784,8 @@ def explain_prediction(booking_data, model_name, top_n=10):
 
 
     # CALCULATE SHAP VALUES
+    from catboost import Pool
+
     pool = Pool(data=X,cat_features=categorical_features)
     shap_values = np.asarray(model.get_feature_importance(data=pool,type="ShapValues"))
 
