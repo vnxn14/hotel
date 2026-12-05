@@ -1,9 +1,5 @@
-"""
-Hotel Demand Forecast & Decision Support Dashboard.
-Powered by Streamlit and Plotly.
-"""
-
 import ast
+import html
 import json
 import os
 from pathlib import Path
@@ -746,32 +742,44 @@ with tab2:
             st.caption(f"4-week forecast: {volume:,.0f}")
 
     st.subheader("Room Type Model Metrics")
-    room_classical_metrics_path = CLASSICAL_DIR / "room_type_metrics.csv"
-    metrics_path = (
-        room_classical_metrics_path
-        if room_forecast_model in ("SARIMAX", "Prophet")
-        else PROCESSED_DIR / "evaluation_metrics.csv"
-    )
-    if metrics_path.is_file():
-        room_metrics = pd.read_csv(metrics_path)
-        room_metrics = room_metrics[
-            room_metrics["Hotel"].astype(str).str.contains("Room", case=False, na=False)
-            & (room_metrics["Model"] == room_forecast_model)
-        ].copy()
-        metric_columns = ["MAE", "RMSE", "MASE"]
-        required_columns = ["Hotel", "Model", "Tuning Status", *metric_columns]
+    metric_columns = ["MAE", "RMSE", "MASE"]
+    room_metric_frames = []
+    ml_metrics_path = PROCESSED_DIR / "evaluation_metrics.csv"
+    if ml_metrics_path.is_file():
+        ml_room_metrics = pd.read_csv(ml_metrics_path)
+        ml_room_metrics = ml_room_metrics[
+            ml_room_metrics["Hotel"].astype(str).str.contains("Room", case=False, na=False)
+            & ml_room_metrics["Model"].isin(["XGBoost", "Random Forest"])
+            & (ml_room_metrics["Tuning Status"] == "Tuned")
+        ]
+        room_metric_frames.append(ml_room_metrics)
+
+    classical_metrics_path = CLASSICAL_DIR / "room_type_metrics.csv"
+    if classical_metrics_path.is_file():
+        classical_room_metrics = pd.read_csv(classical_metrics_path)
+        classical_room_metrics = classical_room_metrics[
+            classical_room_metrics["Hotel"].astype(str).str.contains("Room", case=False, na=False)
+            & classical_room_metrics["Model"].isin(["SARIMAX", "Prophet"])
+            & (classical_room_metrics["Tuning Status"] == "Tuned")
+        ]
+        room_metric_frames.append(classical_room_metrics)
+
+    if room_metric_frames:
+        room_metrics = pd.concat(room_metric_frames, ignore_index=True)
+        required_columns = ["Hotel", "Model", *metric_columns]
         if not room_metrics.empty and set(required_columns).issubset(room_metrics.columns):
             room_metrics["Hotel"] = room_metrics["Hotel"].astype(str).str.replace(
                 "_", " ", regex=False
             ).str.title()
-            room_metrics["Tuning Status"] = room_metrics["Tuning Status"].replace(
-                {"Default Baseline": "Default"}
-            )
-            status_order = {"Default": 0, "Default Baseline": 0, "Tuned": 1}
-            room_metrics["_status_order"] = room_metrics["Tuning Status"].map(status_order).fillna(2)
-            room_metrics = room_metrics.sort_values(["Hotel", "_status_order"])
+            room_order = {f"Room {letter}": index for index, letter in enumerate(("A", "D", "E"))}
+            model_order = {name: index for index, name in enumerate(
+                ("XGBoost", "Random Forest", "SARIMAX", "Prophet")
+            )}
+            room_metrics["_room_order"] = room_metrics["Hotel"].map(room_order).fillna(99)
+            room_metrics["_model_order"] = room_metrics["Model"].map(model_order).fillna(99)
+            room_metrics = room_metrics.sort_values(["_room_order", "_model_order"])
             display_metrics = room_metrics[
-                ["Hotel", "Tuning Status", *metric_columns]
+                ["Hotel", "Model", *metric_columns]
             ].rename(columns={"Hotel": "Room Type"}).reset_index(drop=True)
         else:
             display_metrics = pd.DataFrame()
@@ -779,10 +787,49 @@ with tab2:
         display_metrics = pd.DataFrame()
 
     if display_metrics.empty:
-        st.info(f"No evaluation metrics are available for {room_forecast_model} yet.")
-    else:
-        metric_columns = ["MAE", "RMSE", "MASE"]
-        styled_metrics = display_metrics.style.background_gradient(
-            cmap="RdYlGn_r", subset=metric_columns, axis=0
+        st.info(
+            "Tuned room type metrics are not available yet. Run train_ml_forecast.py for "
+            "XGBoost and Random Forest, and forecast_room_types.py for SARIMAX and Prophet."
         )
-        st.dataframe(styled_metrics, hide_index=True, width="stretch")
+    else:
+        table_html = [
+            '<table style="width:100%; border-collapse:collapse; table-layout:fixed;">',
+            "<thead><tr>",
+        ]
+        for heading in ("Room Type", "Model", *metric_columns):
+            table_html.append(
+                f'<th style="border:1px solid #1f2937; padding:8px; text-align:left;">'
+                f"{html.escape(heading)}</th>"
+            )
+        table_html.append("</tr></thead><tbody>")
+
+        for room_type, room_rows in display_metrics.groupby("Room Type", sort=False):
+            room_rows = room_rows.reset_index(drop=True)
+            best_values = {metric: room_rows[metric].min() for metric in metric_columns}
+            for row_index, row in room_rows.iterrows():
+                is_group_end = row_index == len(room_rows) - 1
+                bottom_border = "border-bottom:3px solid #1f2937;" if is_group_end else ""
+                table_html.append("<tr>")
+                if row_index == 0:
+                    table_html.append(
+                        f'<td rowspan="{len(room_rows)}" style="border:1px solid #1f2937;'
+                        f' border-bottom:3px solid #1f2937; padding:8px; vertical-align:top;">'
+                        f"{html.escape(str(room_type))}</td>"
+                    )
+                table_html.append(
+                    f'<td style="border:1px solid #1f2937; {bottom_border} padding:8px;">'
+                    f"{html.escape(str(row['Model']))}</td>"
+                )
+                for metric in metric_columns:
+                    is_best = float(row[metric]) == float(best_values[metric])
+                    highlight = (
+                        "background-color:#006b3c; color:#ffffff; font-weight:600;"
+                        if is_best else ""
+                    )
+                    table_html.append(
+                        f'<td style="border:1px solid #1f2937; {bottom_border} {highlight} '
+                        f'padding:8px; text-align:right;">{float(row[metric]):.6f}</td>'
+                    )
+                table_html.append("</tr>")
+        table_html.append("</tbody></table>")
+        st.markdown("\n".join(table_html), unsafe_allow_html=True)

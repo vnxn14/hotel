@@ -1,9 +1,3 @@
-"""Prepare daily hotel booking targets and forecasting features.
-
-The input is the shared cleaned booking dataset produced by
-``shared_preprocessing.py``. Feature CSVs are written for each hotel and the
-three most frequently reserved room types.
-"""
 import argparse
 import json
 import logging
