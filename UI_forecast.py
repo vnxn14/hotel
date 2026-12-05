@@ -3,6 +3,7 @@ Hotel Demand Forecast & Decision Support Dashboard.
 Powered by Streamlit and Plotly.
 """
 
+import ast
 import json
 import os
 from pathlib import Path
@@ -68,13 +69,9 @@ def load_dashboard_data() -> dict:
     classical_forecasts.columns.name = None
     classical_interpretation = {}
     for key in ("city", "resort", "all"):
-        coefficient_path = CLASSICAL_DIR / f"sarimax_coefficients_{key}.csv"
-        component_path = CLASSICAL_DIR / f"prophet_components_{key}.csv"
         sarimax_importance_path = CLASSICAL_DIR / f"sarimax_importance_{key}.csv"
         prophet_importance_path = CLASSICAL_DIR / f"prophet_importance_{key}.csv"
         classical_interpretation[key] = {
-            "sarimax": pd.read_csv(coefficient_path) if coefficient_path.is_file() else pd.DataFrame(),
-            "prophet": pd.read_csv(component_path, parse_dates=["date"]) if component_path.is_file() else pd.DataFrame(),
             "sarimax_importance": pd.read_csv(sarimax_importance_path) if sarimax_importance_path.is_file() else pd.DataFrame(),
             "prophet_importance": pd.read_csv(prophet_importance_path) if prophet_importance_path.is_file() else pd.DataFrame(),
         }
@@ -87,9 +84,7 @@ def load_dashboard_data() -> dict:
     for df in [train_city, train_resort, train_all]:
         df.rename(columns={"arrival_date": "Date"}, inplace=True)
 
-    # Load Aggregated Tables
-    eda_month = pd.read_csv(out_dir / "dashboard_eda_month.csv")
-    eda_weekday = pd.read_csv(out_dir / "dashboard_eda_weekday.csv")
+    # Load dashboard tables
     staffing_plan = pd.read_csv(out_dir / "dashboard_staffing_plan.csv")
     ml_metrics = pd.read_csv(out_dir / "evaluation_metrics.csv")
     classical_metrics = pd.read_csv(CLASSICAL_DIR / "metrics.csv")
@@ -115,8 +110,6 @@ def load_dashboard_data() -> dict:
         "train_city": train_city,
         "train_resort": train_resort,
         "train_all": train_all,
-        "eda_month": eda_month,
-        "eda_weekday": eda_weekday,
         "staffing_plan": staffing_plan,
         "metrics": metrics,
         "classical_diagnostics": classical_diagnostics,
@@ -410,64 +403,94 @@ with tab1:
             st.info("Loss curve is not available yet. Run forecast_classical.py to create tuning_loss_curves.csv.")
 
     st.markdown("### Hyperparameter Tuning")
-    for model_label, model_key in (("XGBoost", "xgb"), ("Random Forest", "rf")):
-        params_path = PROCESSED_DIR / f"best_params_{model_key}_{hotel_key}.json"
-        st.markdown(f"**{model_label} optimal parameters**")
-        if params_path.is_file():
-            try:
-                params = json.loads(params_path.read_text(encoding="utf-8"))
-                params_table = pd.DataFrame(
-                    [
-                        {
-                            "Hyperparameter": parameter,
-                            "Optimal Tuned Value": (
-                                json.dumps(value) if isinstance(value, (dict, list)) else value
-                            ),
-                        }
-                        for parameter, value in sorted(params.items())
-                    ],
-                    columns=["Hyperparameter", "Optimal Tuned Value"],
-                )
+    tuning_top_left, tuning_top_right = st.columns(2)
+    for column, model_label, model_key in zip(
+        (tuning_top_left, tuning_top_right), ("XGBoost", "Random Forest"), ("xgb", "rf")
+    ):
+        with column:
+            params_path = PROCESSED_DIR / f"best_params_{model_key}_{hotel_key}.json"
+            st.markdown(f"**{model_label} optimal parameters**")
+            if params_path.is_file():
+                try:
+                    params = json.loads(params_path.read_text(encoding="utf-8"))
+                    params_table = pd.DataFrame(
+                        [
+                            {
+                                "Hyperparameter": parameter,
+                                "Optimal Tuned Value": (
+                                    json.dumps(value) if isinstance(value, (dict, list)) else value
+                                ),
+                            }
+                            for parameter, value in sorted(params.items())
+                        ],
+                        columns=["Hyperparameter", "Optimal Tuned Value"],
+                    )
+                    params_table["Optimal Tuned Value"] = params_table["Optimal Tuned Value"].astype(str)
+                    st.dataframe(params_table, hide_index=True, width="stretch")
+                except (OSError, json.JSONDecodeError, AttributeError) as exc:
+                    st.info(f"(Model not yet tuned): could not read parameter file ({exc}).")
+            else:
+                st.info("(Model not yet tuned)")
 
-                params_table["Optimal Tuned Value"] = params_table["Optimal Tuned Value"].astype(str)
-                
-                st.dataframe(params_table, hide_index=True, width="stretch")
-            except (OSError, json.JSONDecodeError, AttributeError) as exc:
-                st.info(f"(Model not yet tuned): could not read parameter file ({exc}).")
-        else:
-            st.info("(Model not yet tuned)")
-
-    st.markdown("##### SARIMAX Tuning")
-    sarimax_line = next(
-        (line for line in data["classical_diagnostics"].splitlines()
-         if line.startswith(f"[{hotel_key}] SARIMAX tuned")),
-        None,
-    )
-    if sarimax_line:
-        selected_orders = sarimax_line.split(": ", 1)[-1].split("; validation", 1)[0]
-        validation_summary = sarimax_line.split("; validation ", 1)[-1]
-        st.markdown(f"**Selected SARIMAX order:** `{selected_orders}`")
-        st.markdown("**External predictors:** calendar, booking lags, and rolling averages")
-        st.caption(f"Selected by two expanding 14-day walk-forward folds. {validation_summary}.")
-    else:
-        st.info("Run forecast_classical.py to generate the SARIMAX tuning details.")
-
-    st.markdown("##### Prophet Tuning")
-    prophet_line = next(
-        (line for line in data["classical_diagnostics"].splitlines()
-         if line.startswith(f"[{hotel_key}] Prophet tuned")),
-        None,
-    )
-    if prophet_line:
-        selected_params = prophet_line.split("MAE: ", 1)[-1].split("; validation", 1)[0]
-        validation_mae = prophet_line.split("; validation MAE ", 1)[-1]
-        st.markdown(f"**Selected settings:** `{selected_params}`")
-        st.caption(
-            "Weekly seasonality enabled; yearly seasonality disabled. "
-            f"Selected by two expanding 7-day walk-forward folds; validation MAE {validation_mae}."
+    tuning_bottom_left, tuning_bottom_right = st.columns(2)
+    with tuning_bottom_left:
+        st.markdown("**SARIMAX optimal parameters**")
+        sarimax_line = next(
+            (line for line in data["classical_diagnostics"].splitlines()
+             if line.startswith(f"[{hotel_key}] SARIMAX tuned")),
+            None,
         )
-    else:
-        st.info("Run forecast_classical.py to generate the Prophet tuning details.")
+        if sarimax_line:
+            selected_orders = sarimax_line.split(": ", 1)[-1].split("; validation", 1)[0]
+            validation_summary = sarimax_line.split("; validation ", 1)[-1]
+            try:
+                order, seasonal_order = [
+                    ast.literal_eval(part.strip()) for part in selected_orders.split(" x ", 1)
+                ]
+                sarimax_params = pd.DataFrame([
+                    {"Hyperparameter": "p (AR order)", "Optimal Tuned Value": order[0]},
+                    {"Hyperparameter": "d (differencing order)", "Optimal Tuned Value": order[1]},
+                    {"Hyperparameter": "q (MA order)", "Optimal Tuned Value": order[2]},
+                    {"Hyperparameter": "P (seasonal AR order)", "Optimal Tuned Value": seasonal_order[0]},
+                    {"Hyperparameter": "D (seasonal differencing order)", "Optimal Tuned Value": seasonal_order[1]},
+                    {"Hyperparameter": "Q (seasonal MA order)", "Optimal Tuned Value": seasonal_order[2]},
+                    {"Hyperparameter": "s (seasonal period)", "Optimal Tuned Value": seasonal_order[3]},
+                ])
+                sarimax_params["Optimal Tuned Value"] = sarimax_params["Optimal Tuned Value"].astype(str)
+                st.dataframe(sarimax_params, hide_index=True, width="stretch")
+            except (ValueError, SyntaxError, IndexError, TypeError):
+                st.info(f"Could not parse the selected SARIMAX order: {selected_orders}")
+            st.caption("External predictors: calendar, booking lags, and rolling averages.")
+            st.caption(f"Selected by two expanding 14-day walk-forward folds. {validation_summary}.")
+        else:
+            st.info("Run forecast_classical.py to generate the SARIMAX tuning details.")
+
+    with tuning_bottom_right:
+        st.markdown("**Prophet optimal parameters**")
+        prophet_line = next(
+            (line for line in data["classical_diagnostics"].splitlines()
+             if line.startswith(f"[{hotel_key}] Prophet tuned")),
+            None,
+        )
+        if prophet_line:
+            selected_params = prophet_line.split("MAE: ", 1)[-1].split("; validation", 1)[0]
+            validation_mae = prophet_line.split("; validation MAE ", 1)[-1]
+            try:
+                prophet_params = ast.literal_eval(selected_params)
+                prophet_table = pd.DataFrame([
+                    {"Hyperparameter": parameter, "Optimal Tuned Value": value}
+                    for parameter, value in prophet_params.items()
+                ])
+                prophet_table["Optimal Tuned Value"] = prophet_table["Optimal Tuned Value"].astype(str)
+                st.dataframe(prophet_table, hide_index=True, width="stretch")
+            except (ValueError, SyntaxError, AttributeError):
+                st.info(f"Could not parse the selected Prophet settings: {selected_params}")
+            st.caption(
+                "Weekly seasonality is enabled. "
+                f"Selected by two expanding 7-day walk-forward folds; validation MAE {validation_mae}."
+            )
+        else:
+            st.info("Run forecast_classical.py to generate the Prophet tuning details.")
 
     st.markdown("### Feature Importance (Top 10)")
     imp_col1, imp_col2 = st.columns(2)
@@ -495,8 +518,6 @@ with tab1:
             st.plotly_chart(fig_rf, width="stretch")
 
     interpretation = data["classical_interpretation"][hotel_key]
-    coefficients = interpretation["sarimax"]
-    prophet_parts = interpretation["prophet"]
     sarimax_importance = interpretation["sarimax_importance"]
     prophet_importance = interpretation["prophet_importance"]
 
@@ -535,44 +556,6 @@ with tab1:
             st.plotly_chart(fig_prophet_imp, width="stretch")
         else:
             st.info("Run forecast_classical.py to calculate Prophet validation-MAE importance.")
-
-    if not coefficients.empty and not prophet_parts.empty:
-        with st.expander("View coefficient and component details"):
-            st.markdown("**SARIMAX shared-predictor coefficients with confidence intervals**")
-            st.dataframe(coefficients, hide_index=True, use_container_width=True)
-            st.markdown("**Prophet components across the test dates**")
-            fig_parts = px.line(
-                prophet_parts, x="date", y=["trend", "weekly", "holidays"],
-                labels={"date": "Date", "value": "Bookings", "variable": "Component"},
-            )
-            fig_parts.update_layout(plot_bgcolor="#ffffff", paper_bgcolor="#ffffff",
-                                   font_color="#1f2937", height=300)
-            st.plotly_chart(fig_parts, width="stretch")
-
-    row2_col1, row2_col2 = st.columns(2)
-
-    # Common chart layout settings
-    chart_layout = dict(
-        plot_bgcolor="#ffffff",
-        paper_bgcolor="#ffffff",
-        font_color="#1f2937",
-        margin=dict(l=0, r=0, t=10, b=0),
-        height=250
-    )
-
-    with row2_col1:
-        st.markdown("#### Bookings by month")
-        fig_month = px.bar(data["eda_month"], x="Month", y="Bookings")
-        fig_month.update_traces(marker_color="#00d2b4")
-        fig_month.update_layout(**chart_layout)
-        st.plotly_chart(fig_month, width="stretch")
-
-    with row2_col2:
-        st.markdown("#### Bookings by weekday")
-        fig_week = px.bar(data["eda_weekday"], x="Weekday", y="Bookings")
-        fig_week.update_traces(marker_color="#00d2b4")
-        fig_week.update_layout(**chart_layout)
-        st.plotly_chart(fig_week, width="stretch")
 
 with tab2:
     st.title("Room Type Demand Forecast")
