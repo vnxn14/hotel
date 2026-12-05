@@ -746,32 +746,44 @@ with tab2:
             st.caption(f"4-week forecast: {volume:,.0f}")
 
     st.subheader("Room Type Model Metrics")
-    room_classical_metrics_path = CLASSICAL_DIR / "room_type_metrics.csv"
-    metrics_path = (
-        room_classical_metrics_path
-        if room_forecast_model in ("SARIMAX", "Prophet")
-        else PROCESSED_DIR / "evaluation_metrics.csv"
-    )
-    if metrics_path.is_file():
-        room_metrics = pd.read_csv(metrics_path)
-        room_metrics = room_metrics[
-            room_metrics["Hotel"].astype(str).str.contains("Room", case=False, na=False)
-            & (room_metrics["Model"] == room_forecast_model)
-        ].copy()
-        metric_columns = ["MAE", "RMSE", "MASE"]
-        required_columns = ["Hotel", "Model", "Tuning Status", *metric_columns]
+    metric_columns = ["MAE", "RMSE", "MASE"]
+    room_metric_frames = []
+    ml_metrics_path = PROCESSED_DIR / "evaluation_metrics.csv"
+    if ml_metrics_path.is_file():
+        ml_room_metrics = pd.read_csv(ml_metrics_path)
+        ml_room_metrics = ml_room_metrics[
+            ml_room_metrics["Hotel"].astype(str).str.contains("Room", case=False, na=False)
+            & ml_room_metrics["Model"].isin(["XGBoost", "Random Forest"])
+            & (ml_room_metrics["Tuning Status"] == "Tuned")
+        ]
+        room_metric_frames.append(ml_room_metrics)
+
+    classical_metrics_path = CLASSICAL_DIR / "room_type_metrics.csv"
+    if classical_metrics_path.is_file():
+        classical_room_metrics = pd.read_csv(classical_metrics_path)
+        classical_room_metrics = classical_room_metrics[
+            classical_room_metrics["Hotel"].astype(str).str.contains("Room", case=False, na=False)
+            & classical_room_metrics["Model"].isin(["SARIMAX", "Prophet"])
+            & (classical_room_metrics["Tuning Status"] == "Tuned")
+        ]
+        room_metric_frames.append(classical_room_metrics)
+
+    if room_metric_frames:
+        room_metrics = pd.concat(room_metric_frames, ignore_index=True)
+        required_columns = ["Hotel", "Model", *metric_columns]
         if not room_metrics.empty and set(required_columns).issubset(room_metrics.columns):
             room_metrics["Hotel"] = room_metrics["Hotel"].astype(str).str.replace(
                 "_", " ", regex=False
             ).str.title()
-            room_metrics["Tuning Status"] = room_metrics["Tuning Status"].replace(
-                {"Default Baseline": "Default"}
-            )
-            status_order = {"Default": 0, "Default Baseline": 0, "Tuned": 1}
-            room_metrics["_status_order"] = room_metrics["Tuning Status"].map(status_order).fillna(2)
-            room_metrics = room_metrics.sort_values(["Hotel", "_status_order"])
+            room_order = {f"Room {letter}": index for index, letter in enumerate(("A", "D", "E"))}
+            model_order = {name: index for index, name in enumerate(
+                ("XGBoost", "Random Forest", "SARIMAX", "Prophet")
+            )}
+            room_metrics["_room_order"] = room_metrics["Hotel"].map(room_order).fillna(99)
+            room_metrics["_model_order"] = room_metrics["Model"].map(model_order).fillna(99)
+            room_metrics = room_metrics.sort_values(["_room_order", "_model_order"])
             display_metrics = room_metrics[
-                ["Hotel", "Tuning Status", *metric_columns]
+                ["Hotel", "Model", *metric_columns]
             ].rename(columns={"Hotel": "Room Type"}).reset_index(drop=True)
         else:
             display_metrics = pd.DataFrame()
@@ -779,10 +791,33 @@ with tab2:
         display_metrics = pd.DataFrame()
 
     if display_metrics.empty:
-        st.info(f"No evaluation metrics are available for {room_forecast_model} yet.")
+        st.info(
+            "Tuned room type metrics are not available yet. Run train_ml_forecast.py for "
+            "XGBoost and Random Forest, and forecast_room_types.py for SARIMAX and Prophet."
+        )
     else:
-        metric_columns = ["MAE", "RMSE", "MASE"]
         styled_metrics = display_metrics.style.background_gradient(
             cmap="RdYlGn_r", subset=metric_columns, axis=0
         )
-        st.dataframe(styled_metrics, hide_index=True, width="stretch")
+        styled_metrics = styled_metrics.set_table_styles([
+            {"selector": "table", "props": [("border-collapse", "collapse")]},
+            {"selector": "th", "props": [("border", "1px solid #1f2937")]},
+            {"selector": "td", "props": [("border", "1px solid #1f2937")]},
+        ])
+
+        def room_group_border(row):
+            next_index = row.name + 1
+            is_group_end = (
+                next_index == len(display_metrics)
+                or display_metrics.iloc[next_index]["Room Type"] != row["Room Type"]
+            )
+            border = "border-bottom: 3px solid #1f2937;" if is_group_end else ""
+            return [border] * len(row)
+
+        styled_metrics = styled_metrics.apply(room_group_border, axis=1)
+        st.dataframe(
+            styled_metrics,
+            hide_index=True,
+            width="stretch",
+            height="content",
+        )
