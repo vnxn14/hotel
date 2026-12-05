@@ -756,7 +756,7 @@ with tab2:
         room_metrics = pd.read_csv(metrics_path)
         room_metrics = room_metrics[
             room_metrics["Hotel"].astype(str).str.contains("Room", case=False, na=False)
-            & (room_metrics["Tuning Status"] == "Tuned")
+            & (room_metrics["Model"] == room_forecast_model)
         ].copy()
         metric_columns = ["MAE", "RMSE", "MASE"]
         required_columns = ["Hotel", "Model", "Tuning Status", *metric_columns]
@@ -764,15 +764,14 @@ with tab2:
             room_metrics["Hotel"] = room_metrics["Hotel"].astype(str).str.replace(
                 "_", " ", regex=False
             ).str.title()
+            room_metrics["Tuning Status"] = room_metrics["Tuning Status"].replace(
+                {"Default Baseline": "Default"}
+            )
             status_order = {"Default": 0, "Default Baseline": 0, "Tuned": 1}
             room_metrics["_status_order"] = room_metrics["Tuning Status"].map(status_order).fillna(2)
-            room_metrics = room_metrics.sort_values(["Hotel", "Model", "_status_order"])
-            room_metrics["Comparison"] = room_metrics.apply(
-                lambda row: f"{row['Hotel']} - {row['Model']} ({row['Tuning Status']})",
-                axis=1,
-            )
+            room_metrics = room_metrics.sort_values(["Hotel", "_status_order"])
             display_metrics = room_metrics[
-                ["Hotel", "Model", *metric_columns]
+                ["Hotel", "Tuning Status", *metric_columns]
             ].rename(columns={"Hotel": "Room Type"}).reset_index(drop=True)
         else:
             display_metrics = pd.DataFrame()
