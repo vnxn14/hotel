@@ -69,7 +69,7 @@ with overview_tab:
             fig_mix.update_traces(textposition="inside", textinfo="percent+label")
             fig_mix.update_layout(
                 showlegend=False, margin=dict(l=10, r=10, t=10, b=10),
-                paper_bgcolor="rgba(0,0,0,0)", font_color="#FFFFFF", height=340,
+                paper_bgcolor="rgba(0,0,0,0)", font_color="#1f2937", height=340,
             )
             st.plotly_chart(fig_mix, width="stretch")
 
@@ -86,7 +86,7 @@ with overview_tab:
             )
             fig_heat.update_layout(
                 margin=dict(l=10, r=10, t=10, b=10), paper_bgcolor="rgba(0,0,0,0)",
-                font_color="#FFFFFF", height=340,
+                font_color="#1f2937", height=340,
             )
             st.plotly_chart(fig_heat, width="stretch")
             st.caption("Darker cells indicate more arrival records across the full date range.")

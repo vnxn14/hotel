@@ -2,6 +2,8 @@ pandas
 numpy
 plotly
 matplotlib
+statsmodels
+prophet
 seaborn
 scikit-learn
 xgboost

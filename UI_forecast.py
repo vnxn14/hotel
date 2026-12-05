@@ -65,11 +65,15 @@ def load_dashboard_data() -> dict:
     classical_forecasts.columns.name = None
     classical_interpretation = {}
     for key in ("city", "resort", "all"):
-        coefficient_path = CLASSICAL_DIR / f"sarimax_fourier_{key}.csv"
+        coefficient_path = CLASSICAL_DIR / f"sarimax_coefficients_{key}.csv"
         component_path = CLASSICAL_DIR / f"prophet_components_{key}.csv"
+        sarimax_importance_path = CLASSICAL_DIR / f"sarimax_importance_{key}.csv"
+        prophet_importance_path = CLASSICAL_DIR / f"prophet_importance_{key}.csv"
         classical_interpretation[key] = {
             "sarimax": pd.read_csv(coefficient_path) if coefficient_path.is_file() else pd.DataFrame(),
             "prophet": pd.read_csv(component_path, parse_dates=["date"]) if component_path.is_file() else pd.DataFrame(),
+            "sarimax_importance": pd.read_csv(sarimax_importance_path) if sarimax_importance_path.is_file() else pd.DataFrame(),
+            "prophet_importance": pd.read_csv(prophet_importance_path) if prophet_importance_path.is_file() else pd.DataFrame(),
         }
 
     # Load Historical Training Data (standardizing the date column name to 'Date')
@@ -209,7 +213,7 @@ with tab1:
         y=hist_weekly["y_bookings"],
         mode="lines",
         name="Historical History",
-        line=dict(color="white")
+        line=dict(color="#4b5563")
     ))
 
     # Plot: Forecast Line(s)
@@ -239,7 +243,7 @@ with tab1:
                 y=pd.concat([pd.Series([last_hist_value]), pred_weekly[col_name]], ignore_index=True),
                 mode="lines",
                 name=f"Forecast ({name})",
-                line=dict(color=model["color"], dash="dash"),
+                line=dict(color=model["color"]),
                 hovertemplate=f"<b>Week:</b> %{{x}}<br><b>{name}:</b> %{{y:.0f}} bookings<br><br>%{{customdata}}<extra></extra>",
                 customdata=["Historical baseline"] + recommendations.tolist(),
                 showlegend=True
@@ -257,17 +261,17 @@ with tab1:
             y=pred_weekly[selected_col],
             mode="lines",
             name="Forecast",
-            line=dict(color="#00d2b4", dash="dash"),
+            line=dict(color="#00d2b4"),
             hovertemplate="<b>Week:</b> %{x}<br><b>Forecast:</b> %{y:.0f} bookings<br><br>%{customdata}<extra></extra>",
             customdata=pred_weekly["Recommendation"]
         ))
 
     # Chart Styling
     fig_forecast.update_layout(
-        plot_bgcolor="#162127",
-        paper_bgcolor="#162127",
-        font_color="white",
-        legend=dict(font=dict(color="#FFFFFF")),
+        plot_bgcolor="#ffffff",
+        paper_bgcolor="#ffffff",
+        font_color="#1f2937",
+        legend=dict(font=dict(color="#1f2937")),
         hovermode="x unified",
         height=400,
         margin=dict(l=0, r=0, t=30, b=0)
@@ -335,9 +339,9 @@ with tab1:
             labels={"Iteration": "Iteration / Trial", "Loss": "MAE Loss"},
         )
         fig_loss.update_layout(
-            plot_bgcolor="#162127",
-            paper_bgcolor="#162127",
-            font_color="white",
+            plot_bgcolor="#ffffff",
+            paper_bgcolor="#ffffff",
+            font_color="#1f2937",
             height=420,
             margin=dict(l=10, r=10, t=30, b=10),
         )
@@ -383,7 +387,7 @@ with tab1:
         selected_orders = sarimax_line.split(": ", 1)[-1].split("; validation", 1)[0]
         validation_summary = sarimax_line.split("; validation ", 1)[-1]
         st.markdown(f"**Selected SARIMAX order:** `{selected_orders}`")
-        st.markdown("**Additional seasonal feature:** `Fourier K=3` (yearly pattern)")
+        st.markdown("**External predictors:** calendar, booking lags, and rolling averages")
         st.caption(f"Selected by two expanding 14-day walk-forward folds. {validation_summary}.")
     else:
         st.info("Run forecast_classical.py to generate the SARIMAX tuning details.")
@@ -415,7 +419,7 @@ with tab1:
         with imp_col1:
             st.markdown("**XGBoost**")
             fig_xgb = px.bar(df_xgb, x="Importance", y="Feature", orientation='h')
-            fig_xgb.update_layout(plot_bgcolor="#162127", paper_bgcolor="#162127", font_color="white", height=300, margin=dict(l=0, r=0, t=0, b=0))
+            fig_xgb.update_layout(plot_bgcolor="#ffffff", paper_bgcolor="#ffffff", font_color="#1f2937", height=300, margin=dict(l=0, r=0, t=0, b=0))
             fig_xgb.update_yaxes(autorange="reversed")
             st.plotly_chart(fig_xgb, width="stretch")
 
@@ -426,7 +430,7 @@ with tab1:
         with imp_col2:
             st.markdown("**Random Forest**")
             fig_rf = px.bar(df_rf, x="Importance", y="Feature", orientation='h')
-            fig_rf.update_layout(plot_bgcolor="#162127", paper_bgcolor="#162127", font_color="white", height=300, margin=dict(l=0, r=0, t=0, b=0))
+            fig_rf.update_layout(plot_bgcolor="#ffffff", paper_bgcolor="#ffffff", font_color="#1f2937", height=300, margin=dict(l=0, r=0, t=0, b=0))
             fig_rf.update_yaxes(autorange="reversed")
             st.plotly_chart(fig_rf, width="stretch")
 
@@ -445,46 +449,79 @@ with tab1:
         upper = max(naive["y_true"].max(), naive["yhat"].max())
         fig_naive.add_shape(type="line", x0=0, y0=0, x1=upper, y1=upper,
                             line=dict(dash="dash", color="gray"))
-        fig_naive.update_layout(plot_bgcolor="#162127", paper_bgcolor="#162127",
-                                font_color="white", height=300)
+        fig_naive.update_layout(plot_bgcolor="#ffffff", paper_bgcolor="#ffffff",
+                                font_color="#1f2937", height=300)
         st.plotly_chart(fig_naive, width="stretch")
 
     interpretation = data["classical_interpretation"][hotel_key]
     coefficients = interpretation["sarimax"]
     prophet_parts = interpretation["prophet"]
-    st.markdown("**SARIMAX yearly Fourier coefficients**")
-    if not coefficients.empty:
-        fig_coef = px.bar(
-            coefficients, x="coefficient", y="term", orientation="h",
-            error_x=coefficients["upper"] - coefficients["coefficient"],
-            error_x_minus=coefficients["coefficient"] - coefficients["lower"],
-            labels={"coefficient": "Estimated effect", "term": "Fourier term"},
-        )
-        fig_coef.update_layout(plot_bgcolor="#162127", paper_bgcolor="#162127",
-                               font_color="white", height=300)
-        st.plotly_chart(fig_coef, width="stretch")
-    else:
-        st.info("Run forecast_classical.py to save SARIMAX coefficients.")
+    sarimax_importance = interpretation["sarimax_importance"]
+    prophet_importance = interpretation["prophet_importance"]
+    st.markdown("**SARIMAX and Prophet feature importance (shared predictors)**")
+    st.caption(
+        "Both models use the same calendar, lag, and rolling-average predictors. Importance is "
+        "the increase in validation MAE after removing one predictor "
+        "(bookings/day). Positive bars mean that item helped accuracy; negative bars mean "
+        "removing it improved accuracy. Prophet's trend, weekly seasonality, and holidays "
+        "remain separate model components."
+    )
+    classical_imp_col1, classical_imp_col2 = st.columns(2)
+    with classical_imp_col1:
+        st.markdown("**SARIMAX — shared predictors**")
+        if not sarimax_importance.empty and "Method" in sarimax_importance.columns:
+            fig_sarimax_imp = px.bar(
+                sarimax_importance.head(10).sort_values("Importance", ascending=False),
+                x="Importance", y="Feature", orientation="h",
+                labels={"Importance": "Increase in validation MAE (bookings/day)"},
+            )
+            fig_sarimax_imp.update_layout(
+                plot_bgcolor="#ffffff", paper_bgcolor="#ffffff", font_color="#1f2937",
+                height=300, margin=dict(l=0, r=0, t=0, b=0),
+            )
+            fig_sarimax_imp.add_vline(x=0, line_color="#6b7280", line_width=1)
+            fig_sarimax_imp.update_yaxes(autorange="reversed")
+            st.plotly_chart(fig_sarimax_imp, width="stretch")
+        else:
+            st.info("Run forecast_classical.py to calculate SARIMAX validation-MAE importance.")
+    with classical_imp_col2:
+        st.markdown("**Prophet — shared predictors**")
+        if not prophet_importance.empty and "Method" in prophet_importance.columns:
+            fig_prophet_imp = px.bar(
+                prophet_importance.sort_values("Importance", ascending=False),
+                x="Importance", y="Feature", orientation="h",
+                labels={"Importance": "Increase in validation MAE (bookings/day)"},
+            )
+            fig_prophet_imp.update_layout(
+                plot_bgcolor="#ffffff", paper_bgcolor="#ffffff", font_color="#1f2937",
+                height=300, margin=dict(l=0, r=0, t=0, b=0),
+            )
+            fig_prophet_imp.add_vline(x=0, line_color="#6b7280", line_width=1)
+            fig_prophet_imp.update_yaxes(autorange="reversed")
+            st.plotly_chart(fig_prophet_imp, width="stretch")
+        else:
+            st.info("Run forecast_classical.py to calculate Prophet validation-MAE importance.")
 
-    st.markdown("**Prophet trend and weekly components**")
-    if not prophet_parts.empty:
-        fig_parts = px.line(
-            prophet_parts, x="date", y=["trend", "weekly"],
-            labels={"date": "Date", "value": "Bookings", "variable": "Component"},
-        )
-        fig_parts.update_layout(plot_bgcolor="#162127", paper_bgcolor="#162127",
-                               font_color="white", height=300)
-        st.plotly_chart(fig_parts, width="stretch")
-    else:
-        st.info("Run forecast_classical.py to save Prophet components.")
+    if not coefficients.empty and not prophet_parts.empty:
+        with st.expander("View coefficient and component details"):
+            st.markdown("**SARIMAX shared-predictor coefficients with confidence intervals**")
+            st.dataframe(coefficients, hide_index=True, use_container_width=True)
+            st.markdown("**Prophet components across the test dates**")
+            fig_parts = px.line(
+                prophet_parts, x="date", y=["trend", "weekly", "holidays"],
+                labels={"date": "Date", "value": "Bookings", "variable": "Component"},
+            )
+            fig_parts.update_layout(plot_bgcolor="#ffffff", paper_bgcolor="#ffffff",
+                                   font_color="#1f2937", height=300)
+            st.plotly_chart(fig_parts, width="stretch")
 
     row2_col1, row2_col2 = st.columns(2)
 
     # Common chart layout settings
     chart_layout = dict(
-        plot_bgcolor="#162127",
-        paper_bgcolor="#162127",
-        font_color="white",
+        plot_bgcolor="#ffffff",
+        paper_bgcolor="#ffffff",
+        font_color="#1f2937",
         margin=dict(l=0, r=0, t=10, b=0),
         height=250
     )
@@ -550,9 +587,9 @@ with tab2:
             category_orders={"Week": ["Week 1", "Week 2", "Week 3", "Week 4"]},
         )
         fig_room_mix.update_layout(
-            plot_bgcolor="#162127",
-            paper_bgcolor="#162127",
-            font_color="white",
+            plot_bgcolor="#ffffff",
+            paper_bgcolor="#ffffff",
+            font_color="#1f2937",
             height=420,
             margin=dict(l=10, r=10, t=30, b=10),
         )
@@ -611,9 +648,9 @@ with tab2:
                 labels={"Comparison": "Room Type - Model (Tuning Status)"},
             )
             fig_room_metrics.update_layout(
-                plot_bgcolor="#162127",
-                paper_bgcolor="#162127",
-                font_color="white",
+                plot_bgcolor="#ffffff",
+                paper_bgcolor="#ffffff",
+                font_color="#1f2937",
                 height=max(420, 32 * room_metrics["Comparison"].nunique()),
                 margin=dict(l=10, r=10, t=30, b=10),
             )

@@ -1,0 +1,14 @@
+Feature,Importance,Method
+f_bookings_rolling_mean_28,11.337544449205947,Validation MAE increase
+f_bookings_rolling_mean_14,7.3954578997912535,Validation MAE increase
+f_quarter,4.456528814056121,Validation MAE increase
+f_bookings_rolling_mean_7,2.875670861402771,Validation MAE increase
+f_month,2.773288843851841,Validation MAE increase
+f_day_of_year,1.9137332204711726,Validation MAE increase
+f_bookings_lag_14,1.7621726114455427,Validation MAE increase
+f_bookings_lag_1,1.2809548252954457,Validation MAE increase
+f_bookings_lag_7,1.0680066297291262,Validation MAE increase
+f_day_of_week,0.8474380670742399,Validation MAE increase
+f_bookings_lag_28,0.8445177273140771,Validation MAE increase
+time_idx,0.29641861208617115,Validation MAE increase
+f_is_weekend,0.22846910134148857,Validation MAE increase
