@@ -87,7 +87,7 @@ X_val_ann = X_val_ann.astype("float32")
 y_train_ann = y_train.to_numpy(dtype="float32")
 y_val_ann = y_val.to_numpy(dtype="float32")
 
-print("\nANN Data Preprocessing")
+print("\nFNN Data Preprocessing")
 
 print("Training Shape:", X_train_ann.shape)
 print("Validation Shape:", X_val_ann.shape)
@@ -95,7 +95,7 @@ print("Validation Shape:", X_val_ann.shape)
 print("Training Missing Values:", pd.isna(X_train_ann).sum())
 print("Validation Missing Values:", pd.isna(X_val_ann).sum())
 
-print("\nANN Data Preprocessing Completed!")
+print("\nFNN Data Preprocessing Completed!")
 
 
 
@@ -164,11 +164,11 @@ ann_model = build_ann(
     learning_rate=config["learning_rate"]
 )
 
-print("\nANN Model Configuration")
+print("\nFNN Model Configuration")
 print("Input Features:", X_train_ann.shape[1])
 print("Hyperparameter Combinations:", len(ann_configs))
 print("Model Parameters:", ann_model.count_params())
-print("\nANN Model Created Successfully!")
+print("\nFNN Model Created Successfully!")
 
 
 
@@ -208,7 +208,7 @@ trial_results = []
 
 for i, config in enumerate(ann_configs, start=1):
 
-    print(f"\nTraining ANN Configuration {i}...")
+    print(f"\nTraining FNN Configuration {i}...")
 
     tf.keras.backend.clear_session()
     tf.keras.utils.set_random_seed(42)
