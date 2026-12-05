@@ -36,9 +36,9 @@ print("Validation Features:", X_val.shape)
 
 
 
-### ------- CREATE LR PIPELINE ------ ###
+### ------- CREATE LOGISTIC REGRESSION PIPELINE ------ ###
 
-# Keep preprocessing consistent with previous tuning
+
 categorical_features = X_train.select_dtypes(include=["object", "str", "category"]).columns.tolist()
 numerical_features = X_train.select_dtypes(include=["number"]).columns.tolist()
 
@@ -59,8 +59,7 @@ print("\nLR Pipeline Created!")
 
 
 
-### ------- FOCUSED GRID SEARCH ------ ###
-
+###  GRID SEARCH
 param_grid = {
     "classifier__C": [1, 3, 10, 30, 100],
     "classifier__class_weight": [
@@ -72,9 +71,9 @@ param_grid = {
     ]
 }
 
-# Group identical feature combinations together
 train_groups = pd.util.hash_pandas_object(X_train, index=False)
 group_cv = StratifiedGroupKFold(n_splits=3, shuffle=True, random_state=42)
+
 grid_search = GridSearchCV(
     estimator=lr_pipeline,
     param_grid=param_grid,
@@ -85,6 +84,7 @@ grid_search = GridSearchCV(
     refit=True,
     error_score="raise"
 )
+
 print("\n=LR Focused Grid Search")
 print("Total Combinations:", 25)
 print("Cross-Validation: 3 Folds")
@@ -169,15 +169,12 @@ print("Summary:", summary_path.name)
 
 print("\nLR Model Comparison")
 
-# Load previous tuned V1 results
 with open(results_folder / "lr_tuning_summary_v1.json", "r", encoding="utf-8") as file:
     v1_summary = json.load(file)
 
 v1_results = v1_summary["validation_metrics"]
 v1_cv_f1 = float(v1_summary["best_cv_f1"])
 
-
-# Load true default baseline results
 default_df = pd.read_csv(results_folder / "default_baseline_results.csv")
 default_lr = default_df.loc[default_df["Model"] == "Logistic Regression"].iloc[0]
 metrics = ["Accuracy", "Precision", "Recall", "F1-score", "ROC-AUC", "PR-AUC"]

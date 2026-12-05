@@ -19,13 +19,11 @@ from tensorflow.keras import Sequential
 from tensorflow.keras.layers import Input, Dense, Dropout
 
 
-# Project settings
 SEED = 42
 THRESHOLD = 0.50
 MAX_EPOCHS = 35
 PATIENCE = 5
 
-# Project directories
 project_root = Path(__file__).resolve().parent.parent
 data_folder = project_root / "processed_data"
 results_folder = project_root / "cancellation_prediction" / "results"
@@ -33,7 +31,6 @@ models_folder = project_root / "cancellation_prediction" / "saved_models"
 results_folder.mkdir(parents=True, exist_ok=True)
 models_folder.mkdir(parents=True, exist_ok=True)
 
-# Check required files
 required_files = [
     data_folder / "cp_train.csv",
     data_folder / "cp_validation.csv",
@@ -46,30 +43,24 @@ for file_path in required_files:
     if not file_path.exists():
         raise FileNotFoundError(f"Required file not found: {file_path}")
 
-# Load training and validation data
 train_df = pd.read_csv(data_folder / "cp_train.csv")
 val_df = pd.read_csv(data_folder / "cp_validation.csv")
 
-# Separate features and target
 X_train = train_df.drop(columns=["is_canceled"])
 y_train = train_df["is_canceled"]
 
 X_val = val_df.drop(columns=["is_canceled"])
 y_val = val_df["is_canceled"]
 
-# Verify feature consistency
 assert X_train.columns.tolist() == X_val.columns.tolist(), ("Training and validation features do not match.")
 
-# Identify numerical and categorical features
 numerical_features = X_train.select_dtypes(include=["number"]).columns.tolist()
-
 categorical_features = [
     col for col in X_train.columns
     if col not in numerical_features
 ]
 
 print("\nLoad Data for FNN Tuning V2")
-
 print("Training Features:", X_train.shape)
 print("Training Target:", y_train.shape)
 print("\nValidation Features:", X_val.shape)
@@ -89,7 +80,6 @@ numerical_pipeline = Pipeline([("imputer", SimpleImputer(strategy="median")), ("
 # Categorical features: imputation + one-hot encoding
 categorical_pipeline = Pipeline([("imputer", SimpleImputer(strategy="constant", fill_value="Unknown")), ("encoder", OneHotEncoder(handle_unknown="ignore", sparse_output=False))])
 
-# Combine numerical and categorical preprocessing
 ann_preprocessor = ColumnTransformer([("num", numerical_pipeline, numerical_features), ("cat", categorical_pipeline, categorical_features)])
 
 print("\nFNN Data Preprocessing")
@@ -102,46 +92,37 @@ print("\nFNN Preprocessing Pipeline Created Successfully!")
 
 ### ------- BUILD FNN MODEL AND DEFINE HYPERPARAMETERS ------- ###
 
-# Set random seed for reproducibility
 tf.keras.utils.set_random_seed(SEED)
 
-# Function to build FNN with different hyperparameters
 def build_ann(input_dim, hidden_units, dropout_rate, learning_rate):
 
     model = Sequential()
 
-    # Input layer
     model.add(Input(shape=(input_dim,)))
 
-    # Hidden layers
     for units in hidden_units:
         model.add(Dense(units, activation="relu"))
-        
+
         if dropout_rate > 0:
             model.add(Dropout(dropout_rate))
 
-    # Output layer for binary classification
     model.add(Dense(1, activation="sigmoid"))
 
-    # Compile model
     model.compile(optimizer=tf.keras.optimizers.Adam(learning_rate=learning_rate), loss="binary_crossentropy", metrics=["accuracy"])
-    
+
     return model
 
 
-
-# DEFINE HYPERPARAMETER SEARCH SPACE
+# Prepare the FNN hyperparameter grid
 hidden_units_options = [(64, 32), (128, 64), (128, 64, 32)]
 dropout_rate_options = [0.0, 0.2]
 learning_rate_options = [0.001, 0.0005]
 batch_size_options = [32, 64]
 
-
 # Generate all hyperparameter combinations
 ann_configs = []
 for hidden_units, dropout_rate, learning_rate, batch_size in product(hidden_units_options, dropout_rate_options, learning_rate_options, batch_size_options):
     ann_configs.append({"hidden_units": hidden_units, "dropout_rate": dropout_rate, "learning_rate": learning_rate, "batch_size": batch_size})
-
 
 # Verify number of configurations
 assert len(ann_configs) == 24, ("Unexpected number of FNN configurations.")
@@ -149,7 +130,6 @@ assert len(ann_configs) == 24, ("Unexpected number of FNN configurations.")
 
 # Test FNN architecture
 sample_config = ann_configs[0]
-
 sample_model = build_ann(
     input_dim=len(numerical_features) + len(categorical_features),
     hidden_units=sample_config["hidden_units"],
@@ -172,7 +152,6 @@ print("Batch Size:", sample_config["batch_size"])
 
 print("\nFNN Model Builder Created Successfully!")
 
-# Clear the sample model before tuning
 del sample_model
 tf.keras.backend.clear_session()
 
@@ -181,30 +160,19 @@ tf.keras.backend.clear_session()
 
 ### ------- FNN HYPERPARAMETER TUNING ------- ###
 
-# Group identical feature combinations
 train_groups = pd.util.hash_pandas_object(X_train, index=False)
-
-# Split training data for internal validation
 splitter = GroupShuffleSplit(n_splits=1, test_size=0.20, random_state=SEED)
 inner_train_idx, inner_val_idx = next(splitter.split(X_train, y_train, groups=train_groups))
-
-# Create internal training and validation datasets
 X_inner_train = X_train.iloc[inner_train_idx]
 X_inner_val = X_train.iloc[inner_val_idx]
 y_inner_train = y_train.iloc[inner_train_idx].to_numpy(dtype="float32")
 y_inner_val = y_train.iloc[inner_val_idx].to_numpy(dtype="float32")
 
 
-
 # PREPROCESS INTERNAL DATA
-
-# Fit preprocessing on internal training only
 inner_preprocessor = clone(ann_preprocessor)
-
 X_inner_train_ann = inner_preprocessor.fit_transform(X_inner_train).astype("float32")
 X_inner_val_ann = inner_preprocessor.transform(X_inner_val).astype("float32")
-
-# Check preprocessed values
 assert np.isfinite(X_inner_train_ann).all(), ("Invalid values in internal training data.")
 assert np.isfinite(X_inner_val_ann).all(), ("Invalid values in internal validation data.")
 
@@ -217,7 +185,6 @@ print("Maximum Epochs:", MAX_EPOCHS)
 print("Early Stopping Patience:", PATIENCE)
 
 
-
 # TRAIN ALL 24 FNN CANDIDATES
 trial_results = []
 trial_histories = {}
@@ -227,14 +194,11 @@ for config_id, config in enumerate(ann_configs, start=1):
     print("\nTraining FNN Candidate "f"{config_id}/{len(ann_configs)}")
     print("Hyperparameters:", config, flush=True)
 
-    # Clear previous model
     tf.keras.backend.clear_session()
     tf.keras.utils.set_random_seed(SEED)
 
-    # Build model for current configuration
     model = build_ann(input_dim=X_inner_train_ann.shape[1], hidden_units=config["hidden_units"], dropout_rate=config["dropout_rate"], learning_rate=config["learning_rate"])
 
-    # Stop when validation loss stops improving
     early_stopping = tf.keras.callbacks.EarlyStopping(
         monitor="val_loss",
         patience=PATIENCE,
@@ -242,7 +206,6 @@ for config_id, config in enumerate(ann_configs, start=1):
     )
 
     start_time = time.perf_counter()
-    # Train current candidate
     history = model.fit(
         X_inner_train_ann,
         y_inner_train,
@@ -254,11 +217,9 @@ for config_id, config in enumerate(ann_configs, start=1):
     )
     training_time = time.perf_counter() - start_time
 
-    # Predict on internal validation
     probabilities = model.predict(X_inner_val_ann, verbose=0).ravel()
     predictions = (probabilities >= THRESHOLD).astype(int)
 
-    # Calculate evaluation metrics
     scores = {
         "Accuracy": float(accuracy_score(y_inner_val, predictions)),
         "Precision": float(precision_score(y_inner_val, predictions, zero_division=0)),
@@ -268,12 +229,10 @@ for config_id, config in enumerate(ann_configs, start=1):
         "PR-AUC": float(average_precision_score(y_inner_val, probabilities))
     }
 
-    # Identify best epoch based on validation loss
     best_epoch = int(np.argmin(history.history["val_loss"]) + 1)
     epochs_trained = len(history.history["loss"])
     best_val_loss = float(min(history.history["val_loss"]))
 
-    # Store candidate results
     trial_results.append({
         "config_id": config_id,
         "hidden_units": str(config["hidden_units"]),
@@ -287,7 +246,6 @@ for config_id, config in enumerate(ann_configs, start=1):
         "training_time_seconds": float(training_time)
     })
 
-    # Store training history
     trial_histories[config_id] = pd.DataFrame(history.history)
 
     print(
@@ -303,7 +261,6 @@ for config_id, config in enumerate(ann_configs, start=1):
         flush=True
     )
 
-    # Release model memory
     del model
     gc.collect()
 
@@ -312,12 +269,7 @@ for config_id, config in enumerate(ann_configs, start=1):
 # SELECT BEST FNN CONFIGURATION
 
 search_time = time.perf_counter() - search_start
-
-# Convert results to DataFrame
 results_df = pd.DataFrame(trial_results)
-
-# Primary selection: highest F1-score
-# Tie-breakers: higher PR-AUC, then lower val_loss
 ranked_results = results_df.sort_values(by=["F1-score", "PR-AUC", "best_val_loss"], ascending=[False, False, True])
 best_row = ranked_results.iloc[0]
 best_config_id = int(best_row["config_id"])
@@ -332,12 +284,9 @@ print("Best Epoch:", best_epoch)
 print("Total Tuning Time:" f"{search_time:.3f} seconds")
 
 
-
-# SAVE FNN V2 TUNING RESULTS
 results_path = (results_folder / "ann_tuning_results_v2.csv")
 results_df.to_csv(results_path, index=False)
 
-# Save history of the selected candidate
 selected_history = trial_histories[best_config_id].copy()
 selected_history.insert(0, "epoch", range(1, len(selected_history) + 1))
 selected_history.to_csv(results_folder / "ann_internal_history_v2.csv", index=False)
@@ -360,16 +309,10 @@ print("Batch Size:", best_config["batch_size"])
 print("Selected Epochs:", best_epoch)
 
 
-
 # PREPROCESS FULL TRAINING DATA
-
-# Create a fresh preprocessing pipeline
 final_preprocessor = clone(ann_preprocessor)
-
 X_train_final = final_preprocessor.fit_transform(X_train).astype("float32")
 y_train_final = y_train.to_numpy(dtype="float32")
-
-# Check preprocessed data
 assert np.isfinite(X_train_final).all(), ("Invalid values in final training data.")
 
 print("\nFinal Training Data:")
@@ -380,10 +323,7 @@ print("Training Target:", y_train_final.shape)
 
 # BUILD SELECTED FNN MODEL
 
-# Clear previous TensorFlow session
 tf.keras.backend.clear_session()
-
-# Reset random seed
 tf.keras.utils.set_random_seed(SEED)
 
 # Build new model with selected hyperparameters
@@ -399,7 +339,7 @@ final_ann_model.summary()
 
 
 
-# TRAIN SELECTED MODEL
+# Train the final selected FNN
 start_time = time.perf_counter()
 final_history = final_ann_model.fit(
     X_train_final,
@@ -416,20 +356,12 @@ print("Training Time:" f"{final_training_time:.3f} seconds")
 print("Epochs Trained:", len(final_history.history["loss"]))
 
 
-
-# SAVE SELECTED FNN MODEL
 model_path = (models_folder / "ann_selected_v2.keras")
 preprocessor_path = (models_folder / "ann_preprocessor_v2.joblib")
-
-# Save trained FNN model
 final_ann_model.save(model_path)
 
-# Save fitted preprocessing pipeline
 joblib.dump(final_preprocessor, preprocessor_path)
 
-
-
-# SAVE FINAL TRAINING HISTORY
 training_history_df = pd.DataFrame(final_history.history)
 training_history_df.insert(0, "epoch", range(1, len(training_history_df) + 1))
 history_path = (results_folder / "ann_training_history_v2.csv")
@@ -447,33 +379,16 @@ print("Training History:", history_path.name)
 
 print("\nFNN Validation Evaluation")
 
-# Apply V2 preprocessing to validation data
+# Evaluate the selected FNN on validation data
 X_val_v2 = final_preprocessor.transform(X_val).astype("float32")
 y_val_final = y_val.to_numpy(dtype="int32")
-
-# Check validation data
 assert np.isfinite(X_val_v2).all(), ("Invalid values in V2 validation data.")
-
-# Measure inference time
 start_time = time.perf_counter()
-
-# Predict cancellation probabilities
-v2_probabilities = final_ann_model.predict(
-    X_val_v2,
-    verbose=0
-).ravel()
-
-# Convert probabilities into predictions
-v2_predictions = (
-    v2_probabilities >= THRESHOLD
-).astype(int)
-
+v2_probabilities = final_ann_model.predict(X_val_v2, verbose=0).ravel()
+v2_predictions = (v2_probabilities >= THRESHOLD).astype(int)
 v2_inference_time = time.perf_counter() - start_time
 
 
-
-
-# CALCULATE SIX EVALUATION METRICS
 def calculate_metrics(y_true, predictions, probabilities):
 
     return {
@@ -495,8 +410,6 @@ for metric, value in v2_results.items():
 print(f"\nV2 Validation Inference Time: {v2_inference_time:.3f} seconds")
 
 
-
-# SAVE FNN V2 VALIDATION RESULTS
 validation_df = pd.DataFrame([{"Model": "FNN", "Version": "Tuned V2", **v2_results}])
 validation_path = (results_folder / "ann_validation_results_v2.csv")
 validation_df.to_csv(validation_path, index=False)
@@ -507,25 +420,18 @@ print("File:", validation_path.name)
 
 
 ### ------- EVALUATE EXISTING FNN V1 ------- ###
+
 print("\nEvaluate Existing FNN V1")
 
-# Load previously saved V1 model
 v1_model = tf.keras.models.load_model(models_folder / "ann_selected_v1.keras", compile=False)
-
-# Load previously fitted V1 preprocessor
 v1_preprocessor = joblib.load(models_folder / "ann_preprocessor_v1.joblib")
-
-# Transform validation data using V1 preprocessing
 X_val_v1 = v1_preprocessor.transform(X_val).astype("float32")
 assert np.isfinite(X_val_v1).all(), ("Invalid values in V1 validation data.")
 
-# Get V1 predictions
 v1_probabilities = v1_model.predict(X_val_v1, verbose=0).ravel()
 v1_predictions = (v1_probabilities >= THRESHOLD).astype(int)
 
-# Calculate V1 metrics using same evaluation method
 v1_results = calculate_metrics(y_val_final, v1_predictions, v1_probabilities)
-
 print("\nFNN Tuned V1 Validation Results:")
 
 for metric, value in v1_results.items():
@@ -538,14 +444,11 @@ for metric, value in v1_results.items():
 print("\nLoad Default FNN Baseline")
 
 default_df = pd.read_csv(results_folder / "default_baseline_results.csv")
-
-# Find the FNN baseline row, including historical model labels
 model_names = default_df["Model"].astype(str)
 
 fnn_mask = model_names.str.contains(r"\bFNN\b|\bANN\b|Neural", case=False, regex=True, na=False)
 
 matching_baselines = default_df.loc[fnn_mask]
-
 if len(matching_baselines) != 1:
     raise ValueError("Expected one FNN baseline row." f"Available models: {model_names.tolist()}")
 
@@ -558,13 +461,11 @@ print("Default Baseline Found:", default_fnn["Model"])
 ### ------- COMPARE DEFAULT, V1 AND V2 ------- ###
 
 print("\nFNN Model Comparison")
-
 metrics = ["Accuracy", "Precision", "Recall", "F1-score", "ROC-AUC", "PR-AUC"]
 comparison_rows = []
 
 for metric in metrics:
 
-    # Default baseline CSV uses PR-AUC (AP)
     default_column = (
         "PR-AUC (AP)"
         if metric == "PR-AUC"
@@ -589,7 +490,6 @@ comparison_df = pd.DataFrame(comparison_rows)
 print("\nValidation Performance Comparison:")
 print(comparison_df.to_string(index=False, float_format="%.4f"))
 
-# Save comparison results
 comparison_path = (results_folder / "ann_v1_vs_v2_comparison.csv")
 comparison_df.to_csv(comparison_path, index=False)
 
@@ -601,7 +501,6 @@ print("File:", comparison_path.name)
 ### ------- SAVE FNN V2 TUNING SUMMARY ------- ###
 
 print("\nSave FNN V2 Summary")
-
 summary = {
     "model": "FNN",
     "version": "Tuned V2",

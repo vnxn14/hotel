@@ -45,23 +45,18 @@ print("Feature Consistency Check: Passed!")
 
 ### ------- PREPARE CATBOOST DATA ------- ###
 
-# Keep preprocessing consistent with Tuned V1
 X_train_cb = X_train.copy()
 X_val_cb = X_val.copy()
 
-# Check missing values before preprocessing
 numeric_missing = int(X_train[numerical_features].isna().sum().sum())
-
 print("\nNumerical Missing Values Before Filling:", numeric_missing)
 
-# Training medians only
 numeric_medians = X_train[numerical_features].median()
 
 for col in numerical_features:
     X_train_cb[col] = X_train_cb[col].fillna(numeric_medians[col])
     X_val_cb[col] = X_val_cb[col].fillna(numeric_medians[col])
 
-# Prepare categorical columns
 for col in categorical_features:
     X_train_cb[col] = (X_train_cb[col].fillna("Unknown").astype(str))
     X_val_cb[col] = (X_val_cb[col].fillna("Unknown").astype(str))
@@ -89,7 +84,6 @@ catboost_model = CatBoostClassifier(
     allow_writing_files=False
 )
 
-# Focused around the best V1 configuration
 param_grid = {
     "iterations": [500, 700],
     "depth": [7, 8],
@@ -97,15 +91,13 @@ param_grid = {
     "l2_leaf_reg": [5, 7, 9]
 }
 
-# Load V1 results for comparison
 with open(results_folder / "catboost_tuning_summary_v1.json", "r", encoding="utf-8") as file:
     v1_summary = json.load(file)
 
-# Verify V1 best configuration is included
 for parameter, value in v1_summary["best_parameters"].items():
     assert value in param_grid[parameter], (f"V1 best parameter is missing: {parameter}")
 
-# Group identical feature combinations
+
 train_groups = pd.util.hash_pandas_object(X_train, index=False)
 group_cv = StratifiedGroupKFold(n_splits=3, shuffle=True, random_state=42)
 n_candidates = prod(len(values) for values in param_grid.values())
@@ -146,16 +138,14 @@ print(f"Tuning Time: {tuning_time:.3f} seconds")
 
 
 
+
 ### ------- VALIDATION EVALUATION ------- ###
 
 print("\nGrid V2 Validation Evaluation")
 
 start_time = time.perf_counter()
 y_val_proba = best_catboost_model.predict_proba(X_val_cb)[:, 1]
-
-# Same threshold as previous models
 y_val_pred = (y_val_proba >= 0.5).astype(int)
-
 inference_time = time.perf_counter() - start_time
 
 grid_results = {
@@ -179,7 +169,6 @@ print(f"\nInference Time: {inference_time:.3f} seconds")
 
 print("\nSave CatBoost Grid V2")
 
-# Same package structure as V1
 model_package = {
     "model": best_catboost_model,
     "numeric_medians": numeric_medians.to_dict(),
@@ -190,13 +179,10 @@ model_package = {
 model_path = models_folder / "catboost_tuned_v2.joblib"
 
 joblib.dump(model_package, model_path)
-
-# Save all candidate results
 cv_results_df = pd.DataFrame(grid_search.cv_results_)
 cv_results_path = (results_folder / "catboost_cv_results_v2.csv")
 cv_results_df.to_csv(cv_results_path, index=False)
 
-# Save performance summary
 summary = {
     "model": "CatBoost",
     "version": "Tuned V2",

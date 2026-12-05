@@ -40,10 +40,13 @@ print("Validation Target:", y_val.shape)
 print("\nTraining Cancellation Rate:", round(y_train.mean() * 100, 2), "%")
 print("Validation Cancellation Rate:", round(y_val.mean() * 100, 2), "%")
 
-
-# Identify feature types
 categorical_features = X_train.select_dtypes(include=["object","str", "category"]).columns.tolist()
 numerical_features = X_train.select_dtypes(include=["number"]).columns.tolist()
+
+
+
+
+### ------- LOGISTIC REGRESSION BASELINE ------- ###
 
 # Numerical: Imputation + Scaling
 numerical_pipeline = Pipeline([
@@ -57,10 +60,7 @@ categorical_pipeline = Pipeline([
     ("encoder", OneHotEncoder(handle_unknown="ignore"))
 ])
 
-# Combine preprocessing
 preprocessor = ColumnTransformer([("num", numerical_pipeline, numerical_features), ("cat", categorical_pipeline, categorical_features)])
-
-# Full training pipeline
 lr_pipeline = Pipeline([("preprocessing", preprocessor), ("model", LogisticRegression(max_iter=1000))])
 
 # Training Time
@@ -91,8 +91,6 @@ print("Inference Time:", round(lr_inference_time, 3), "seconds")
 ### ------- RANDOM FOREST BASELINE ----- ###
 
 rf_preprocessor = ColumnTransformer([("num", SimpleImputer(strategy="median"), numerical_features), ("cat", categorical_pipeline, categorical_features)])
-
-# Random Forest Pipeline
 rf_pipeline = Pipeline([("preprocessing", rf_preprocessor), ("model", RandomForestClassifier(random_state=42,n_jobs=-1))])
 
 # Training Time
@@ -122,23 +120,16 @@ print("Inference Time:", round(rf_inference_time, 3), "seconds")
 
 ### ------- CATBOOST BASELINE ------- ###
 
-# Prepare CatBoost datasets
 X_train_cb = X_train.copy()
 X_val_cb = X_val.copy()
 
-# Handle categorical features
 for col in categorical_features:
     X_train_cb[col] = X_train_cb[col].fillna("Unknown").astype(str)
     X_val_cb[col] = X_val_cb[col].fillna("Unknown").astype(str)
 
-# Handle numerical missing values using training medians
 train_medians = X_train[numerical_features].median()
-
 X_train_cb[numerical_features] = (X_train_cb[numerical_features].fillna(train_medians))
-
 X_val_cb[numerical_features] = (X_val_cb[numerical_features].fillna(train_medians))
-
-# Initialize CatBoost
 cb_model = CatBoostClassifier(random_seed=42,verbose=False)
 
 # Training Time
@@ -146,7 +137,7 @@ start = time.perf_counter()
 cb_model.fit(X_train_cb, y_train, cat_features=categorical_features)
 cb_training_time = time.perf_counter() - start
 
-# Inference Time
+# Execution Time
 start = time.perf_counter()
 cb_prob = cb_model.predict_proba(X_val_cb)[:, 1]
 cb_inference_time = time.perf_counter() - start
@@ -168,8 +159,9 @@ print("Inference Time:", round(cb_inference_time, 3), "seconds")
 
 ### ------- INTERNAL TRAINING / VALIDATION SPLIT ------ ###
 
-# Group identical feature combinations
 train_groups = pd.util.hash_pandas_object(X_train, index=False)
+
+# Create the internal FNN validation split
 splitter = GroupShuffleSplit(n_splits=1, test_size=0.20, random_state=42)
 inner_train_idx, inner_val_idx = next(splitter.split(X_train, y_train, groups=train_groups))
 
@@ -184,13 +176,13 @@ y_inner_val = y_train.iloc[inner_val_idx]
 
 ### ------- PREPROCESS INTERNAL DATA ------ ###
 
-# Reuse LR preprocessing rules
 ann_preprocessor = clone(lr_pipeline.named_steps["preprocessing"])
+
+# Prepare internal FNN training inputs
 inner_preprocessor = clone(ann_preprocessor)
 X_inner_train_ann = inner_preprocessor.fit_transform(X_inner_train)
 X_inner_val_ann = inner_preprocessor.transform(X_inner_val)
 
-# Convert sparse matrices to dense arrays
 if hasattr(X_inner_train_ann, "toarray"):
     X_inner_train_ann = X_inner_train_ann.toarray()
 
@@ -226,6 +218,7 @@ def build_baseline_fnn(input_dim):
 keras.backend.clear_session()
 keras.utils.set_random_seed(42)
 
+# Select FNN training epochs with early stopping
 inner_model = build_baseline_fnn(X_inner_train_ann.shape[1])
 early_stopping = keras.callbacks.EarlyStopping(monitor="val_loss", patience=5, restore_best_weights=True)
 

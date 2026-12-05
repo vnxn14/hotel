@@ -8,25 +8,20 @@ from catboost import CatBoostClassifier
 from sklearn.model_selection import RandomizedSearchCV, StratifiedGroupKFold
 
 
-# Project directories
 project_root = Path(__file__).resolve().parent.parent
 data_folder = project_root / "processed_data"
 
-# Load training and validation datasets
 train_df = pd.read_csv(data_folder / "cp_train.csv")
 val_df = pd.read_csv(data_folder / "cp_validation.csv")
 
-# Separate features and target
 X_train = train_df.drop(columns=["is_canceled"])
 y_train = train_df["is_canceled"]
 
 X_val = val_df.drop(columns=["is_canceled"])
 y_val = val_df["is_canceled"]
 
-# Check feature consistency
 assert X_train.columns.tolist() == X_val.columns.tolist(), ("Training and validation features do not match.")
 
-# Identify numerical and categorical features
 numerical_features = X_train.select_dtypes(include=["number"]).columns.tolist()
 categorical_features = [
     col for col in X_train.columns
@@ -50,23 +45,21 @@ print("\nFeature Consistency Check: Passed!")
 
 ### ------- PREPARE CATBOOST DATA AND MODEL ------ ###
 
-# Create copies to keep original datasets unchanged
 X_train_cb = X_train.copy()
 X_val_cb = X_val.copy()
 
-# Fill missing numerical values using training medians
 numeric_medians = X_train[numerical_features].median()
 
 for col in numerical_features:
     X_train_cb[col] = X_train_cb[col].fillna(numeric_medians[col])
     X_val_cb[col] = X_val_cb[col].fillna(numeric_medians[col])
 
-# Convert categorical features to strings
+
 for col in categorical_features:
     X_train_cb[col] = X_train_cb[col].fillna("Unknown").astype(str)
     X_val_cb[col] = X_val_cb[col].fillna("Unknown").astype(str)
 
-# Create CatBoost model using baseline settings
+# Create the initial CatBoost classifier
 catboost_model = CatBoostClassifier(
     iterations=500,
     depth=6,
@@ -92,7 +85,6 @@ print("\nCatBoost Model Created Successfully!")
 
 ### ------- CATBOOST HYPERPARAMETER TUNING ------ ###
 
-# Define hyperparameter search space
 catboost_params = {
     "iterations": [300, 500, 700],
     "depth": [4, 6, 8],
@@ -100,16 +92,14 @@ catboost_params = {
     "l2_leaf_reg": [3, 5, 7]
 }
 
-# Group identical booking features
-train_groups = pd.util.hash_pandas_object(X_train, index=False)
 
-# Group-aware cross-validation
+train_groups = pd.util.hash_pandas_object(X_train, index=False)
 group_cv = StratifiedGroupKFold(n_splits=3, shuffle=True, random_state=42)
 
 print("\nCatBoost Hyperparameter Tuning")
 print("Unique Training Groups:", train_groups.nunique())
 
-# Randomized hyperparameter search
+
 catboost_search = RandomizedSearchCV(
     estimator=catboost_model,
     param_distributions=catboost_params,
@@ -122,7 +112,6 @@ catboost_search = RandomizedSearchCV(
     refit=True,
     error_score="raise"
 )
-
 
 start_time = time.perf_counter()
 catboost_search.fit(
@@ -148,7 +137,6 @@ models_folder = project_root / "cancellation_prediction" / "saved_models"
 results_folder.mkdir(parents=True, exist_ok=True)
 models_folder.mkdir(parents=True, exist_ok=True)
 
-# Save model and preprocessing information
 model_package = {
     "model": catboost_search.best_estimator_,
     "numeric_medians": numeric_medians.to_dict(),
@@ -157,11 +145,8 @@ model_package = {
 }
 
 joblib.dump(model_package, models_folder / "catboost_tuned_v1.joblib")
-
-# Save all cross-validation results
 pd.DataFrame(catboost_search.cv_results_).to_csv(results_folder / "catboost_cv_results_v1.csv", index=False)
 
-# Save best parameters and tuning information
 summary = {
     "model": "CatBoost",
     "version": "Tuned V1",
