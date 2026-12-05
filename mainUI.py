@@ -9,6 +9,7 @@ import streamlit as st
 
 BASE_DIR = Path(__file__).resolve().parent
 FORECAST_UI = BASE_DIR / "UI_forecast.py"
+SEGMENTATION_UI = BASE_DIR / "Booking Guest Segmentation" / "app.py"
 BASE_DATA = BASE_DIR / "processed_data" / "0_base_clean.csv"
 
 st.set_page_config(
@@ -22,7 +23,9 @@ st.title("Hotel Booking Analytics and Decision Support System")
 st.caption("Explore the booking data, then open a task tab to review its predictions and insights.")
 
 overview_tab, cancellation_tab, segmentation_tab, forecasting_tab = st.tabs(
-    ["Dataset Overview", "Cancellation risk", "Guest & booking segmentation", "Forecasting"]
+    ["Dataset Overview", "Cancellation risk", "Guest & booking segmentation", "Forecasting"],
+    key="hotel_dashboard_tab",
+    on_change="rerun",
 )
 
 
@@ -33,7 +36,7 @@ def load_base_data() -> pd.DataFrame:
     return frame
 
 
-with overview_tab:
+def render_overview() -> None:
     st.header("Dataset Overview")
     st.write(
         "This system uses hotel reservation records to study cancellation risk, "
@@ -251,25 +254,38 @@ with overview_tab:
             fig_stay.update_layout(height=350)
             st.plotly_chart(fig_stay, width="stretch")
 
-with cancellation_tab:
+if overview_tab.open:
+    with overview_tab:
+        render_overview()
 
-    cancellation_ui = BASE_DIR / "cancellation_prediction" / "cp_ui.py"
-    cancellation_dir = str(cancellation_ui.parent)
+if cancellation_tab.open:
+    with cancellation_tab:
 
-    if cancellation_ui.is_file():
-        if cancellation_dir not in sys.path:
-            sys.path.insert(0, cancellation_dir)
+        cancellation_ui = BASE_DIR / "cancellation_prediction" / "cp_ui.py"
+        cancellation_dir = str(cancellation_ui.parent)
 
-        runpy.run_path(
-            str(cancellation_ui),
-            run_name="cancellation_dashboard"
-        )
-    else:
-        st.error("Cancellation Prediction UI file not found.")
+        if cancellation_ui.is_file():
+            if cancellation_dir not in sys.path:
+                sys.path.insert(0, cancellation_dir)
 
-with segmentation_tab:
-    st.header("Guest & Booking Segmentation")
-    st.info("Guest and booking segmentation dashboard will appear here.")
+            runpy.run_path(
+                str(cancellation_ui),
+                run_name="cancellation_dashboard"
+            )
+        else:
+            st.error("Cancellation Prediction UI file not found.")
 
-with forecasting_tab:
-    runpy.run_path(str(FORECAST_UI), run_name="forecast_ui")
+if segmentation_tab.open:
+    with segmentation_tab:
+        st.header("Guest & Booking Segmentation")
+        if SEGMENTATION_UI.is_file():
+            segmentation_dir = str(SEGMENTATION_UI.parent)
+            if segmentation_dir not in sys.path:
+                sys.path.append(segmentation_dir)
+            runpy.run_path(str(SEGMENTATION_UI), run_name="segmentation_dashboard")
+        else:
+            st.error("Segmentation dashboard file not found.")
+
+if forecasting_tab.open:
+    with forecasting_tab:
+        runpy.run_path(str(FORECAST_UI), run_name="forecast_ui")
