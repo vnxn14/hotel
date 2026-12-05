@@ -227,10 +227,8 @@ with tab1:
 
         for name, model in models_to_plot.items():
             col_name = model["column"]
-
-            # Generate recommendations for this specific model
             recommendations = pred_weekly[col_name].apply(
-                lambda x: generate_recommendation(x, hist_weekly_median)
+                lambda value: generate_recommendation(value, hist_weekly_median)
             )
 
             fig_forecast.add_trace(go.Scatter(
@@ -241,16 +239,17 @@ with tab1:
                 mode="lines",
                 name=f"Forecast ({name})",
                 line=dict(color=model["color"]),
-                hovertemplate=f"<b>Week:</b> %{{x}}<br><b>{name}:</b> %{{y:.0f}} bookings<br><br>%{{customdata}}<extra></extra>",
+                hovertemplate=(
+                    f"<b>Week:</b> %{{x}}<br><b>{name}:</b> %{{y:.0f}} bookings"
+                    "<br><br>%{customdata}<extra></extra>"
+                ),
                 customdata=["Historical baseline"] + recommendations.tolist(),
                 showlegend=True
             ))
     else:
         selected_col = model_col_map[model_choice]
-
-        # Generate recommendations for the single selected model
         pred_weekly["Recommendation"] = pred_weekly[selected_col].apply(
-            lambda x: generate_recommendation(x, hist_weekly_median)
+            lambda value: generate_recommendation(value, hist_weekly_median)
         )
 
         fig_forecast.add_trace(go.Scatter(
@@ -259,8 +258,11 @@ with tab1:
             mode="lines",
             name="Forecast",
             line=dict(color="#00d2b4"),
-            hovertemplate="<b>Week:</b> %{x}<br><b>Forecast:</b> %{y:.0f} bookings<br><br>%{customdata}<extra></extra>",
-            customdata=pred_weekly["Recommendation"]
+            hovertemplate=(
+                "<b>Week:</b> %{x}<br><b>Forecast:</b> %{y:.0f} bookings"
+                "<br><br>%{customdata}<extra></extra>"
+            ),
+            customdata=pred_weekly["Recommendation"],
         ))
 
     # Chart Styling
@@ -269,7 +271,8 @@ with tab1:
         paper_bgcolor="#ffffff",
         font_color="#1f2937",
         legend=dict(font=dict(color="#1f2937")),
-        hovermode="x unified",
+        hovermode="closest",
+        hoverlabel=dict(align="left"),
         height=400,
         margin=dict(l=0, r=0, t=30, b=0)
     )
@@ -574,67 +577,111 @@ with tab2:
         if not frame.empty and {"Date", room_prediction_column}.issubset(frame.columns)
     }
 
-    st.subheader("Predicted Demand Mix by Room Type (Next 4 Weeks)")
-    sample_demand = {
-        "A": [128, 142, 136, 151],
-        "D": [76, 83, 91, 88],
-        "E": [54, 61, 58, 67],
+    st.subheader("Recent Actuals and Predicted Demand by Room Type")
+    room_types = ["A", "D", "E"]
+    sample_values = {
+        "A": {"Historical": [110, 118, 115, 121], "Predicted": [128, 142, 136, 151]},
+        "D": {"Historical": [68, 72, 70, 75], "Predicted": [76, 83, 91, 88]},
+        "E": {"Historical": [48, 52, 50, 55], "Predicted": [54, 61, 58, 67]},
     }
-    available_room_predictions = {
-        room_type: frame
+    dummy_dates = pd.date_range("2026-01-05", periods=8, freq="7D")
+    dummy_demand_mix = pd.DataFrame(
+        [
+            {
+                "Date": date,
+                "Room Type": room_type,
+                "Volume": volume,
+                "Type": data_type,
+            }
+            for room_type, type_values in sample_values.items()
+            for data_type, volumes in type_values.items()
+            for date, volume in zip(dummy_dates[:4] if data_type == "Historical" else dummy_dates[4:], volumes)
+        ],
+        columns=["Date", "Room Type", "Volume", "Type"],
+    )
+
+    valid_room_predictions = {
+        room_type: frame.sort_values("Date").copy()
         for room_type, frame in available_room_predictions.items()
-        if room_type in sample_demand
+        if room_type in room_types and not frame.empty
     }
-    forecast_weeks = ["Week 1", "Week 2", "Week 3", "Week 4"]
-    if available_room_predictions:
-        test_start = min(frame["Date"].min() for frame in available_room_predictions.values())
-        weekly_room_demand = []
-        for room_type, room_predictions in available_room_predictions.items():
-            room_frame = room_predictions[["Date", room_prediction_column]].copy()
-            room_frame["Week Number"] = ((room_frame["Date"] - test_start).dt.days // 7) + 1
-            room_frame = room_frame[room_frame["Week Number"].between(1, 4)]
-            room_weekly = (
-                room_frame.groupby("Week Number")[room_prediction_column]
-                .sum()
-                .reindex(range(1, 5), fill_value=0)
-                .rename("Predicted Volume")
-                .reset_index()
-            )
-            room_weekly["Week"] = room_weekly["Week Number"].map(lambda week: f"Week {week}")
-            room_weekly["Room Type"] = room_type
-            weekly_room_demand.append(room_weekly)
+    forecast_start = min(
+        (pd.to_datetime(frame["Date"]).min() for frame in valid_room_predictions.values()),
+        default=pd.Timestamp("2026-01-05"),
+    )
+    forecast_end = forecast_start + pd.Timedelta(days=28)
+    demand_parts = []
+    used_sample_data = False
 
-        demand_mix = pd.concat(weekly_room_demand, ignore_index=True)
-    else:
-        demand_mix = pd.DataFrame(
-            [
-                {"Week": week, "Room Type": room_type, "Predicted Volume": volume}
-                for room_type, volumes in sample_demand.items()
-                for week, volume in zip(forecast_weeks, volumes)
-            ]
-        )
-        st.caption("Illustrative sample forecast shown because room type forecasts are unavailable.")
+    for room_type in room_types:
+        predictions = valid_room_predictions.get(room_type)
+        history_path = PROCESSED_DIR / f"ts_room_{room_type}_features_train.csv"
+        if predictions is not None and history_path.is_file():
+            prediction_rows = predictions[["Date", room_prediction_column]].copy()
+            prediction_rows["Date"] = pd.to_datetime(prediction_rows["Date"], errors="coerce")
+            prediction_rows = prediction_rows[
+                prediction_rows["Date"].between(forecast_start, forecast_end, inclusive="left")
+            ].head(28)
+            prediction_rows = prediction_rows.rename(columns={room_prediction_column: "Volume"})
+            prediction_rows["Room Type"] = room_type
+            prediction_rows["Type"] = "Predicted"
 
-    missing_room_types = set(sample_demand).difference(demand_mix["Room Type"].astype(str))
-    if missing_room_types:
-        sample_rows = pd.DataFrame(
-            [
-                {"Week": week, "Room Type": room_type, "Predicted Volume": volume}
-                for room_type in sample_demand
-                if room_type in missing_room_types
-                for week, volume in zip(forecast_weeks, sample_demand[room_type])
-            ]
-        )
-        demand_mix = pd.concat([demand_mix, sample_rows], ignore_index=True)
+            historical = pd.read_csv(history_path, parse_dates=["arrival_date"])
+            if {"arrival_date", "y_bookings"}.issubset(historical.columns):
+                historical = historical.rename(columns={"arrival_date": "Date", "y_bookings": "Volume"})
+                historical["Date"] = pd.to_datetime(historical["Date"], errors="coerce")
+                historical = historical[
+                    historical["Date"].between(
+                        forecast_start - pd.Timedelta(days=28), forecast_start, inclusive="left"
+                    )
+                ][["Date", "Volume"]].tail(28)
+                historical["Room Type"] = room_type
+                historical["Type"] = "Historical"
+            else:
+                historical = pd.DataFrame()
+
+            if not historical.empty and not prediction_rows.empty:
+                demand_parts.extend([historical, prediction_rows])
+                continue
+
+        sample_rows = dummy_demand_mix[dummy_demand_mix["Room Type"] == room_type].copy()
+        sample_offsets = pd.to_timedelta([-28, -21, -14, -7, 0, 7, 14, 21], unit="D")
+        sample_rows["Date"] = forecast_start + sample_offsets
+        demand_parts.append(sample_rows)
+        used_sample_data = True
+
+    demand_mix = pd.concat(demand_parts, ignore_index=True).sort_values(["Room Type", "Date"])
+    if used_sample_data:
+        st.caption("Illustrative sample values fill in where historical or forecast files are unavailable.")
 
     fig_room_mix = px.line(
         demand_mix,
-        x="Week",
-        y="Predicted Volume",
+        x="Date",
+        y="Volume",
         color="Room Type",
-        markers=True,
-        color_discrete_sequence=["#80e8d9", "#00d2b4", "#008c78"],
-        category_orders={"Week": ["Week 1", "Week 2", "Week 3", "Week 4"]},
+        line_dash="Type",
+        line_dash_map={"Historical": "solid", "Predicted": "dash"},
+        color_discrete_map={"A": "#008c78", "D": "#e58b22", "E": "#6172c9"},
+        category_orders={"Room Type": room_types, "Type": ["Historical", "Predicted"]},
+        labels={"Date": "Date", "Volume": "Bookings", "Type": "Series"},
+    )
+    room_colors = {"A": "#008c78", "D": "#e58b22", "E": "#6172c9"}
+    for trace in fig_room_mix.data:
+        room_type = trace.name.split(",")[0]
+        is_historical = "Historical" in trace.name
+        trace.update(
+            mode="lines",
+            line={
+                "color": "#000000" if is_historical else room_colors[room_type],
+                "dash": "solid" if is_historical else "dash",
+            },
+        )
+    fig_room_mix.add_vline(
+        x=forecast_start,
+        line_dash="dot",
+        line_color="#374151",
+        annotation_text="Forecast Start",
+        annotation_position="top",
     )
     fig_room_mix.update_layout(
         plot_bgcolor="#ffffff",
@@ -646,14 +693,26 @@ with tab2:
     st.plotly_chart(fig_room_mix, width="stretch")
 
     st.markdown("### 📝 Operational Suggestions")
-    room_totals = demand_mix.groupby("Room Type")["Predicted Volume"].sum().sort_values(ascending=False)
+    room_totals = (
+        demand_mix[demand_mix["Type"] == "Predicted"]
+        .groupby("Room Type")["Volume"]
+        .sum()
+        .sort_values(ascending=False)
+    )
     ranked_suggestions = (
         ("Highest Demand", "Prioritize housekeeping schedules and hold strict pricing since this category will sell out fast."),
         ("Moderate Demand", "Use this inventory for targeted check-in upgrades if the highest-demand room gets overbooked."),
         ("Lowest Demand", "Run targeted promotions, discounts, or marketing campaigns to stimulate bookings for this room type."),
     )
-    for (rank, advice), (room_type, volume) in zip(ranked_suggestions, room_totals.items()):
-        st.markdown(f"- **{rank}: Room Type {room_type}** — {advice} (4-week forecast: {volume:,.0f})")
+    suggestion_columns = st.columns(3)
+    for column, (rank, advice), (room_type, volume) in zip(
+        suggestion_columns, ranked_suggestions, room_totals.items()
+    ):
+        with column:
+            st.markdown(f"**{rank}**")
+            st.markdown(f"Room Type {room_type}")
+            st.write(advice)
+            st.caption(f"4-week forecast: {volume:,.0f}")
 
     st.subheader("Room Type Model Metrics")
     metrics_path = PROCESSED_DIR / "evaluation_metrics.csv"
@@ -703,9 +762,7 @@ with tab2:
         st.caption("Illustrative sample metrics shown because room type evaluation metrics are unavailable.")
 
     metric_columns = ["MAE", "RMSE", "MASE"]
-    styled_metrics = display_metrics.style
-    for metric in metric_columns:
-        styled_metrics = styled_metrics.background_gradient(
-            cmap="RdYlGn_r", subset=[metric]
-        )
+    styled_metrics = display_metrics.style.background_gradient(
+        cmap="RdYlGn_r", subset=metric_columns, axis=0
+    )
     st.dataframe(styled_metrics, hide_index=True, width="stretch")
