@@ -6,6 +6,7 @@ if __name__ == "__main__":
     warnings.filterwarnings("ignore")
 
 import time
+from itertools import combinations
 from pathlib import Path
 import numpy as np
 import pandas as pd
@@ -390,37 +391,47 @@ if page == "Segmentation":
         st.session_state.segment_attribute_selections = saved_selections
 
     algorithm = st.selectbox("Clustering Algorithm", list(SEGMENTATION_MODEL_PARAMETERS))
-    cluster_count = st.number_input(
-        "Number of Clusters (K)", min_value=2, value=spec.default_clusters, step=1, key=f"segment_{segment}_k"
-    )
+    cluster_count = spec.default_clusters
     model_unavailable = algorithm == "K-Prototypes" and not KPROTOTYPES_AVAILABLE
+    valid_cluster_count = cluster_count < len(df)
     if model_unavailable:
         st.warning("K-Prototypes is unavailable. Install the kmodes package to use it.")
-    valid_cluster_count = cluster_count < len(df)
-    if not valid_cluster_count:
-        st.info("Choose a cluster count smaller than the number of records.")
-    if st.button(
-        f"Run {spec.title} Clustering", type="primary",
-        disabled=len(selected) < 2 or not valid_cluster_count or model_unavailable,
-    ):
-        try:
-            clustered, metrics, _ = run_clustering(
-                df, segment, algorithm, k=cluster_count, attributes_override=selected,
-            )
-            profiles = profile_table(clustered, segment, attributes=selected)
-        except Exception as exc:
-            st.error(f"Clustering failed. {str(exc) or type(exc).__name__}")
-        else:
-            results = st.session_state.get("segment_results", {})
-            results[segment] = {
-                "clustered": clustered, "metrics": metrics, "attributes": list(selected), "profiles": profiles, "config": (algorithm, int(cluster_count), tuple(selected)),
-            }
-            st.session_state.segment_results = results
-            st.success("Clustering completed. Results are saved in this session.")
+    elif not valid_cluster_count:
+        st.info(f"{spec.title} segmentation needs at least {cluster_count + 1} valid records.")
+    elif len(selected) < 2:
+        st.info("Select at least two attributes to run segmentation.")
 
-    result = st.session_state.get("segment_results", {}).get(segment)
-    if result and result.get("config") != (algorithm, int(cluster_count), tuple(selected)):
-        st.info("Settings changed. Run clustering to update the graph and profiles.")
+    can_run = len(selected) >= 2 and valid_cluster_count and not model_unavailable
+    config = (algorithm, cluster_count, tuple(selected))
+    results = st.session_state.setdefault("segment_results", {})
+    run_errors = st.session_state.setdefault("segment_run_errors", {})
+    result = results.get(segment)
+    error = run_errors.get(segment)
+    if error is not None and error[0] != config:
+        del run_errors[segment]
+        error = None
+    if can_run and (result is None or result["config"] != config) and error is None:
+        try:
+            with st.spinner(f"Running {spec.title.lower()} segmentation..."):
+                clustered, metrics, _ = run_clustering(
+                    df, segment, algorithm, k=cluster_count, attributes_override=selected,
+                )
+                profiles = profile_table(clustered, segment, attributes=selected)
+        except Exception as exc:
+            error = (config, str(exc) or type(exc).__name__)
+            run_errors[segment] = error
+        else:
+            result = {
+                "clustered": clustered,
+                "metrics": metrics,
+                "attributes": list(selected),
+                "profiles": profiles,
+                "config": config,
+            }
+            results[segment] = result
+    if can_run and error is not None:
+        st.error(f"Clustering failed. {error[1]}")
+    if not can_run or (result is not None and result["config"] != config):
         result = None
     if result:
         clustered = result["clustered"]
@@ -531,105 +542,82 @@ if page == "Segmentation":
 
 elif page == "Model Comparison & Reporting":
     st.subheader("Model Comparison & Reporting")
-    c1, c2, c3 = st.columns(3)
-    with c1:
-        comparison_scope = st.selectbox(
-            "Segmentation Dataset", ["all", *SEGMENTS],
-            format_func=lambda key: "Booking + Guest" if key == "all" else SEGMENTS[key].title,
-            key="comparison_segment_select",
-        )
-    with c2:
-        default_k = SEGMENTS["booking" if comparison_scope == "all" else comparison_scope].default_clusters
-        comparison_k = st.number_input(
-            "Number of Clusters (K)", min_value=2, value=default_k, step=1, key=f"compare_k_{comparison_scope}"
-        )
-    with c3:
-        comparison_size = st.number_input("Comparison Sample Size", min_value=3, value=3000, step=1)
-
-    stability_runs = st.select_slider("Reliability Runs (different random seeds)", options=[2, 3, 5], value=3)
-    st.caption("Models use the same sample, attributes, K and evaluation matrix within each segment.")
     if not KPROTOTYPES_AVAILABLE:
         st.warning("K-Prototypes is unavailable. Install the kmodes package to use it.")
 
     source_df = st.session_state.processed_df
-    options = model_attributes(source_df, source_df.columns)
-    compare_segments = list(SEGMENTS) if comparison_scope == "all" else [comparison_scope]
+    comparison_rows = min(3000, len(source_df))
+    stability_runs = 3
     feature_settings = {}
-    for segment in compare_segments:
-        spec = SEGMENTS[segment]
-        with st.expander(f"{spec.title} Attributes", expanded=len(compare_segments) == 1):
-            columns = st.multiselect(
-                "Select Attributes", options=options, default=model_attributes(source_df, spec.attributes),
-                format_func=feature_label, key=f"segment_compare_{segment}_attributes",
-            )
-            if len(columns) >= 2:
-                feature_settings[segment] = columns
-            else:
-                st.info("Select at least two attributes to compare models for this segment.")
+    for segment, spec in SEGMENTS.items():
+        columns = model_attributes(source_df, spec.attributes)
+        if comparison_rows <= spec.default_clusters:
+            st.info(f"{spec.title} model comparison needs at least {spec.default_clusters + 1} valid records.")
+        elif len(columns) < 2:
+            st.info(f"{spec.title} model comparison needs at least two available default attributes.")
+        else:
+            feature_settings[segment] = columns
 
-    comparison_rows = min(comparison_size, len(source_df))
-    valid_comparison_k = comparison_k < comparison_rows
-    if not valid_comparison_k:
-        st.info("Set K below the number of comparison records. Increase the sample size if needed.")
-    comparison_config = (dataset_version, comparison_scope, int(comparison_k), int(comparison_rows), int(stability_runs), tuple((s, tuple(cols)) for s, cols in feature_settings.items()))
-    if feature_settings and valid_comparison_k and st.session_state.get("comparison_config") != comparison_config:
+    comparison_config = (
+        dataset_version, comparison_rows, stability_runs,
+        tuple((segment, SEGMENTS[segment].default_clusters, tuple(columns))
+              for segment, columns in feature_settings.items()),
+    )
+    if feature_settings and st.session_state.get("comparison_config") != comparison_config:
         all_results = {}
-        progress = st.progress(0, text="Preparing comparison...")
-        total_steps = len(feature_settings) * len(SEGMENTATION_MODEL_PARAMETERS)
-        step = 0
-        for segment, selected_cols in feature_settings.items():
-            title = SEGMENTS[segment].title
-            numeric_weight = numeric_feature_weight(segment, selected_cols)
-            rng = np.random.RandomState(42)
-            sample_idx = (
-                rng.choice(len(source_df), size=comparison_rows, replace=False)
-                if len(source_df) > comparison_rows else np.arange(len(source_df))
-            )
-            sample = source_df.iloc[sample_idx].reset_index(drop=True)
-            sample_raw, sample_matrix, numeric, categorical = prepare_matrix(
-                sample, selected_cols, numeric_weight=numeric_weight
-            )
-            model_rows = []
-            model_outputs = {}
-            for algorithm in SEGMENTATION_MODEL_PARAMETERS:
-                step += 1
-                progress.progress(step / total_steps, text=f"{title} \u00b7 Running {algorithm}...")
-                try:
-                    t0 = time.perf_counter()
-                    labels, _, _ = fit_partition(
-                        algorithm, sample_raw, sample_matrix, numeric, categorical, comparison_k, 42,
-                    )
-                    elapsed = time.perf_counter() - t0
-                    if len(np.unique(labels)) != comparison_k:
-                        raise ValueError("Model did not produce the requested number of clusters.")
-                    metrics = evaluate_clustering(sample_matrix, labels, sample_size=None)
-                    unique_labels, counts = np.unique(labels, return_counts=True)
-                    metrics.update({"algorithm": algorithm, "clusters": int(len(unique_labels)), "execution_time": elapsed,
-                                    "smallest_cluster_pct": float(counts.min() / len(labels) * 100)})
-                    stability_scores = compute_sampling_stability(
-                        algorithm, sample, selected_cols, comparison_k,
-                        repeats=int(stability_runs), base_seed=42, numeric_weight=numeric_weight,
-                    )
-                    metrics["stability_ari"] = float(np.mean(stability_scores)) if stability_scores else np.nan
-                    clustered_sample = sample.copy()
-                    clustered_sample["cluster"] = labels
-                    model_outputs[algorithm] = {"labels": labels, "clustered": clustered_sample, "metrics": metrics, "attributes": selected_cols, "matrix": sample_matrix}
-                    model_rows.append(metrics)
-                except Exception as exc:
-                    model_rows.append({"algorithm": algorithm, "error": str(exc) or type(exc).__name__})
-            all_results[segment] = {"table": pd.DataFrame(model_rows), "models": model_outputs, "sample_rows": len(sample_idx), "attributes": selected_cols}
+        with st.spinner("Comparing segmentation models..."):
+            for segment, selected_cols in feature_settings.items():
+                comparison_k = SEGMENTS[segment].default_clusters
+                numeric_weight = numeric_feature_weight(segment, selected_cols)
+                rng = np.random.RandomState(42)
+                sample_idx = (
+                    rng.choice(len(source_df), size=comparison_rows, replace=False)
+                    if len(source_df) > comparison_rows else np.arange(len(source_df))
+                )
+                sample = source_df.iloc[sample_idx].reset_index(drop=True)
+                sample_raw, sample_matrix, numeric, categorical = prepare_matrix(
+                    sample, selected_cols, numeric_weight=numeric_weight
+                )
+                model_rows = []
+                model_outputs = {}
+                for algorithm in SEGMENTATION_MODEL_PARAMETERS:
+                    try:
+                        t0 = time.perf_counter()
+                        labels, _, _ = fit_partition(
+                            algorithm, sample_raw, sample_matrix, numeric, categorical, comparison_k, 42,
+                        )
+                        elapsed = time.perf_counter() - t0
+                        if len(np.unique(labels)) != comparison_k:
+                            raise ValueError("Model did not produce the requested number of clusters.")
+                        metrics = evaluate_clustering(sample_matrix, labels, sample_size=None)
+                        unique_labels, counts = np.unique(labels, return_counts=True)
+                        metrics.update({"algorithm": algorithm, "clusters": int(len(unique_labels)), "execution_time": elapsed,
+                                        "smallest_cluster_pct": float(counts.min() / len(labels) * 100)})
+                        stability_scores = compute_sampling_stability(
+                            algorithm, sample, selected_cols, comparison_k,
+                            repeats=int(stability_runs), base_seed=42, numeric_weight=numeric_weight,
+                        )
+                        metrics["stability_ari"] = float(np.mean(stability_scores)) if stability_scores else np.nan
+                        clustered_sample = sample.copy()
+                        clustered_sample["cluster"] = labels
+                        model_outputs[algorithm] = {"labels": labels, "clustered": clustered_sample, "metrics": metrics, "attributes": selected_cols, "matrix": sample_matrix}
+                        model_rows.append(metrics)
+                    except Exception as exc:
+                        model_rows.append({"algorithm": algorithm, "error": str(exc) or type(exc).__name__})
+                all_results[segment] = {"table": pd.DataFrame(model_rows), "models": model_outputs, "sample_rows": len(sample_idx), "attributes": selected_cols}
         st.session_state.segment_comparison_results = all_results
         st.session_state.comparison_config = comparison_config
-        progress.progress(1.0, text="Comparison completed.")
-        st.success("All requested model comparisons have finished. Results are saved in this session.")
 
-    results = st.session_state.get("segment_comparison_results") if feature_settings and valid_comparison_k else None
+    results = st.session_state.get("segment_comparison_results") if feature_settings else None
     if results:
         st.divider()
         for segment, payload in results.items():
             title = SEGMENTS[segment].title
             st.markdown(f"### {title} Results")
-            st.caption(f"{payload['sample_rows']:,} common records • {len(payload['attributes'])} selected attributes")
+            st.caption(
+                f"{payload['sample_rows']:,} common records | K={SEGMENTS[segment].default_clusters} "
+                f"| {len(payload['attributes'])} default attributes"
+            )
             table = payload["table"].copy()
             if "error" in table.columns:
                 failed = table.loc[table["error"].notna(), ["algorithm", "error"]]
@@ -653,6 +641,21 @@ elif page == "Model Comparison & Reporting":
                     label = "Top-ranked model" if len(winners) == 1 else "Tied top-ranked models"
                     st.markdown(f"#### {label}: {', '.join(winners)}")
                     st.caption(f"Combined rank: {rank['rank_score'].min():.4f} (lower is better).")
+            models = payload["models"]
+            if len(models) > 1:
+                with st.expander("Model assignment agreement (ARI)"):
+                    agreement = []
+                    for first, second in combinations(models, 2):
+                        ari = adjusted_rand_score(models[first]["labels"], models[second]["labels"])
+                        agreement.append({
+                            "Model A": first, "Model B": second,
+                            "ARI": ari, "Same grouping": ari == 1.0,
+                        })
+                    st.dataframe(
+                        pd.DataFrame(agreement), hide_index=True,
+                        column_config={"ARI": st.column_config.NumberColumn(format="%.6f")},
+                    )
+                    st.caption("ARI of 1 means the same records are grouped together, even if cluster IDs differ.")
         st.info(
             "Silhouette and Calinski-Harabasz favor higher values. Davies-Bouldin favors lower values. "
             "All models in a segment are scored on the same fitted sample and encoded feature space. "
@@ -665,8 +668,6 @@ elif page == "Model Comparison & Reporting":
             "A missing metric receives the worst percentile when other models have a score. "
             "Runtime covers fitting and model-specific input preparation."
         )
-    else:
-        st.info("Select valid attributes and K to automatically compare models.")
     st.subheader("Reporting")
     st.caption("A visual summary of dataset quality, preprocessing, segmentation results and model comparison.")
     raw_data = st.session_state.raw_df
@@ -709,7 +710,7 @@ elif page == "Model Comparison & Reporting":
             st.markdown(f"#### {spec.title} Segmentation")
             result = segment_results.get(segment)
             if result is None:
-                st.info("Run this segment to generate its segmentation summary.")
+                st.info("Open this segment to generate its segmentation summary.")
                 continue
             metrics = result["metrics"]
             profiles = result["profiles"]
