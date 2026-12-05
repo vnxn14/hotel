@@ -1,8 +1,3 @@
-"""
-Hotel Demand Forecast & Decision Support Dashboard.
-Powered by Streamlit and Plotly.
-"""
-
 import ast
 import html
 import json

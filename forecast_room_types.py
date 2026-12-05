@@ -1,9 +1,3 @@
-"""Tune and evaluate SARIMAX and Prophet room type forecasts.
-
-The final test period is held out from tuning. Candidate settings are selected
-using two 14-day rolling validation windows inside the training history.
-Outputs are written to ``outputs/forecasting_classical``.
-"""
 import argparse
 import json
 import logging

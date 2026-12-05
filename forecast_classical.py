@@ -1,18 +1,3 @@
-"""Forecast daily hotel bookings with classical time-series models.
-
-Input files are created by ``prep_forecasting.py``:
-    processed_data/forecasting_{city,all,resort}.csv
-
-Outputs:
-    forecasts.csv       Actual values and predictions for each test date
-    metrics.csv         MAE, RMSE, and previous-day naive MASE
-    diagnostics.txt     Training-series diagnostics and selected SARIMAX orders
-    plots/              Diagnostics and forecast comparison plots
-
-The last ``test_ratio`` of dates is held out. Forecasts are made one day at a
-time; after each prediction, that day's actual value is added to the history
-before forecasting the next day.
-"""
 import argparse
 import itertools
 import logging
