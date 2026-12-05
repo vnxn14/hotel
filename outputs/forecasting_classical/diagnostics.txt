@@ -1,9 +1,9 @@
 [all] ADF p-value: raw 0.079 | d=1 0.000 | seasonal diff (lag 7) 0.000
-[all] SARIMAX tuned by 2x14-day walk-forward MAE: (1, 0, 1) x (0, 1, 1, 7); validation MAE 31.54, mean AIC 6390.8
-[all] Prophet tuned by 2x7-day walk-forward MAE: changepoint_prior_scale=0.01, seasonality_prior_scale=1; validation MAE 23.62
+[all] SARIMAX tuned by 2x14-day walk-forward MAE: (1, 0, 1) x (0, 1, 1, 7); validation MAE 31.54 (default CV MAE 32.93); mean AIC 6390.8
+[all] Prophet tuned by 2x7-day walk-forward MAE: {'changepoint_prior_scale': 0.3, 'seasonality_prior_scale': 10.0, 'holidays_prior_scale': 10.0, 'changepoint_range': 0.8, 'yearly_seasonality': False}; validation MAE 22.79 (default CV MAE 24.35)
 [city] ADF p-value: raw 0.080 | d=1 0.000 | seasonal diff (lag 7) 0.000
-[city] SARIMAX tuned by 2x14-day walk-forward MAE: (2, 0, 2) x (0, 1, 1, 7); validation MAE 20.41, mean AIC 6166.1
-[city] Prophet tuned by 2x7-day walk-forward MAE: changepoint_prior_scale=0.01, seasonality_prior_scale=10; validation MAE 18.52
+[city] SARIMAX tuned by 2x14-day walk-forward MAE: (2, 0, 2) x (0, 1, 1, 7); validation MAE 20.41 (default CV MAE 23.39); mean AIC 6166.1
+[city] Prophet tuned by 2x7-day walk-forward MAE: {'changepoint_prior_scale': 0.3, 'seasonality_prior_scale': 10.0, 'holidays_prior_scale': 10.0, 'changepoint_range': 0.8, 'yearly_seasonality': False}; validation MAE 17.32 (default CV MAE 20.09)
 [resort] ADF p-value: raw 0.002 | d=1 0.000 | seasonal diff (lag 7) 0.000
-[resort] SARIMAX tuned by 2x14-day walk-forward MAE: (2, 0, 2) x (1, 1, 1, 7); validation MAE 18.49, mean AIC 5403.7
-[resort] Prophet tuned by 2x7-day walk-forward MAE: changepoint_prior_scale=0.1, seasonality_prior_scale=10; validation MAE 13.47
+[resort] SARIMAX tuned by 2x14-day walk-forward MAE: (2, 0, 2) x (1, 1, 1, 7); validation MAE 18.49 (default CV MAE 19.76); mean AIC 5403.7
+[resort] Prophet tuned by 2x7-day walk-forward MAE: {'changepoint_prior_scale': 0.3, 'seasonality_prior_scale': 10.0, 'holidays_prior_scale': 10.0, 'changepoint_range': 0.8, 'yearly_seasonality': False}; validation MAE 12.95 (default CV MAE 13.64)

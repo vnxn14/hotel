@@ -37,6 +37,11 @@ warnings.filterwarnings("ignore")
 
 SERIES_NAMES = {"all": "All hotels", "city": "City Hotel", "resort": "Resort Hotel"}
 WEEK = 7
+DEFAULT_SARIMA_ORDER = (1, 0, 0)
+DEFAULT_SEASONAL_ORDER = (0, 0, 0, 0)
+DEFAULT_PROPHET_CHANGEPOINT_SCALE = 0.05
+DEFAULT_PROPHET_SEASONALITY_SCALE = 10.0
+DEFAULT_PROPHET_HOLIDAYS_SCALE = 10.0
 SARIMA_ORDERS = ((1, 0, 1), (2, 0, 2), (1, 1, 1))
 SEASONAL_ORDERS = ((1, 1, 1, WEEK), (0, 1, 1, WEEK))
 
@@ -129,17 +134,6 @@ def save_diagnostics(train: pd.Series, key: str, plot_dir: Path, log_lines: list
 
 
 # Forecast models
-def seasonal_naive(train: pd.Series, test: pd.Series, period: int) -> pd.DataFrame:
-    """Forecast each day from the actual observation one season earlier."""
-    history = train.copy()
-    forecasts = []
-    for date, actual in test.items():
-        source_date = date - pd.Timedelta(days=period)
-        forecasts.append(history.loc[source_date])
-        history.loc[date] = actual
-    return pd.DataFrame({"yhat": forecasts}, index=test.index)
-
-
 def _sarimax_walk_forward(
     train: pd.Series,
     validation: pd.Series,
@@ -148,7 +142,7 @@ def _sarimax_walk_forward(
     order: tuple[int, int, int],
     seasonal_order: tuple[int, int, int, int],
     feature_columns: list[str] | None = None,
-) -> tuple[np.ndarray, float]:
+) -> tuple[np.ndarray, float, float]:
     """Fit on train, predict validation one day at a time, and append each actual."""
     if feature_columns is not None:
         exog_train = exog_train[feature_columns]
@@ -157,17 +151,19 @@ def _sarimax_walk_forward(
         train, exog=exog_train, order=order, seasonal_order=seasonal_order,
         enforce_stationarity=False, enforce_invertibility=False,
     ).fit(disp=False, maxiter=200)
+    train_predictions = np.asarray(result.fittedvalues, dtype=float)
+    train_mae = float(np.mean(np.abs(train.values - np.maximum(train_predictions, 0))))
     predictions = []
     for date, actual in validation.items():
         one_step = result.get_forecast(steps=1, exog=exog_validation.loc[[date]])
         predictions.append(float(one_step.predicted_mean.iloc[0]))
         observation = pd.Series([actual], index=[date], name=train.name)
         result = result.append(observation, exog=exog_validation.loc[[date]], refit=False)
-    return np.asarray(predictions), float(result.aic)
+    return np.asarray(predictions), float(result.aic), train_mae
 
 
 def tune_sarimax(train: pd.Series, features: pd.DataFrame, key: str, log_lines: list[str]):
-    """Select SARIMAX orders by two expanding-window validation folds (MAE)."""
+    """Select SARIMAX orders and score the fixed default and tuned setups."""
     validation_days = 14
     if len(train) <= validation_days * 2 + 100:
         raise ValueError("Not enough training history for SARIMAX tuning folds")
@@ -175,31 +171,52 @@ def tune_sarimax(train: pd.Series, features: pd.DataFrame, key: str, log_lines: 
         (train.iloc[:-2 * validation_days], train.iloc[-2 * validation_days:-validation_days]),
         (train.iloc[:-validation_days], train.iloc[-validation_days:]),
     ]
-    scores = []
-    for order, seasonal_order in itertools.product(SARIMA_ORDERS, SEASONAL_ORDERS):
+
+    def score_configuration(order, seasonal_order):
         fold_mae = []
         fold_aic = []
+        fold_train_mae = []
+        for fold_train, validation in folds:
+            prediction, aic, train_mae = _sarimax_walk_forward(
+                fold_train, validation,
+                features.loc[fold_train.index], features.loc[validation.index],
+                order, seasonal_order,
+            )
+            fold_mae.append(float(np.mean(np.abs(validation.values - np.maximum(prediction, 0)))) )
+            fold_aic.append(aic)
+            fold_train_mae.append(train_mae)
+        return float(np.mean(fold_train_mae)), float(np.mean(fold_mae)), float(np.mean(fold_aic))
+
+    default_train_mae, default_mae, _ = score_configuration(
+        DEFAULT_SARIMA_ORDER, DEFAULT_SEASONAL_ORDER
+    )
+    loss_rows = [{
+        "model": "SARIMAX", "trial": 0, "Train Loss": default_train_mae,
+        "Validation Loss": default_mae, "configuration": "Default parameter configuration",
+    }]
+    scores = []
+    for trial, (order, seasonal_order) in enumerate(
+        itertools.product(SARIMA_ORDERS, SEASONAL_ORDERS), start=1
+    ):
         try:
-            for fold_train, validation in folds:
-                prediction, aic = _sarimax_walk_forward(
-                    fold_train, validation,
-                    features.loc[fold_train.index], features.loc[validation.index],
-                    order, seasonal_order,
-                )
-                fold_mae.append(float(np.mean(np.abs(validation.values - np.maximum(prediction, 0)))))
-                fold_aic.append(aic)
-            scores.append((np.mean(fold_mae), np.mean(fold_aic), order, seasonal_order))
+            mean_train_mae, mean_validation_mae, mean_aic = score_configuration(order, seasonal_order)
+            scores.append((mean_validation_mae, mean_train_mae, mean_aic, order, seasonal_order))
+            loss_rows.append({
+                "model": "SARIMAX", "trial": trial, "Train Loss": mean_train_mae,
+                "Validation Loss": mean_validation_mae,
+                "configuration": f"order={order}, seasonal_order={seasonal_order}",
+            })
         except Exception as exc:
             logging.warning("Tuning SARIMAX %s x %s failed for %s: %s", order, seasonal_order, key, exc)
     if not scores:
         raise RuntimeError(f"All SARIMAX validation candidates failed for '{key}'")
     scores.sort(key=lambda row: row[0])
-    best_mae, best_aic, order, seasonal_order = scores[0]
+    best_mae, _, best_aic, order, seasonal_order = scores[0]
     log_lines.append(
         f"[{key}] SARIMAX tuned by 2x14-day walk-forward MAE: {order} x {seasonal_order}; "
-        f"validation MAE {best_mae:.2f}, mean AIC {best_aic:.1f}"
+        f"validation MAE {best_mae:.2f} (default CV MAE {default_mae:.2f}); mean AIC {best_aic:.1f}"
     )
-    return order, seasonal_order
+    return order, seasonal_order, default_mae, float(best_mae), loss_rows
 
 
 def sarimax_feature_importance(
@@ -217,7 +234,7 @@ def sarimax_feature_importance(
     feature_names = list(features.columns)
     baseline_maes = []
     for fold_train, validation in folds:
-        prediction, _ = _sarimax_walk_forward(
+        prediction, _, _ = _sarimax_walk_forward(
             fold_train, validation,
             features.loc[fold_train.index], features.loc[validation.index],
             order, seasonal_order,
@@ -229,7 +246,7 @@ def sarimax_feature_importance(
         ablated_maes = []
         retained = [name for name in feature_names if name != feature]
         for fold_train, validation in folds:
-            prediction, _ = _sarimax_walk_forward(
+            prediction, _, _ = _sarimax_walk_forward(
                 fold_train, validation,
                 features.loc[fold_train.index], features.loc[validation.index],
                 order, seasonal_order, feature_columns=retained,
@@ -283,7 +300,10 @@ def fit_prophet(
     holidays: str,
     changepoint_prior_scale: float = 0.05,
     seasonality_prior_scale: float = 10.0,
+    holidays_prior_scale: float = 10.0,
+    changepoint_range: float = 0.8,
     weekly_seasonality: bool = True,
+    yearly_seasonality: bool = False,
     feature_columns: list[str] | None = None,
 ) -> pd.DataFrame:
     """Update Prophet with each observed test day before predicting the next day."""
@@ -301,10 +321,12 @@ def fit_prophet(
         model = Prophet(
             interval_width=0.95,
             weekly_seasonality=weekly_seasonality,
-            yearly_seasonality=False,
+            yearly_seasonality=yearly_seasonality,
             daily_seasonality=False,
             changepoint_prior_scale=changepoint_prior_scale,
             seasonality_prior_scale=seasonality_prior_scale,
+            holidays_prior_scale=holidays_prior_scale,
+            changepoint_range=changepoint_range,
         )
         if holidays:
             model.add_country_holidays(country_name=holidays)
@@ -314,6 +336,8 @@ def fit_prophet(
 
     model = make_model()
     model.fit(training_frame)
+    fitted_training = model.predict(training_frame[["ds", *features_train.columns]])
+    train_mae = float(np.mean(np.abs(train.values - np.maximum(fitted_training["yhat"].values, 0))))
     rows = []
     history = training_frame.copy()
     for date, test_value in test.items():
@@ -329,45 +353,94 @@ def fit_prophet(
         history = pd.concat([history, new_row], ignore_index=True)
         model = make_model()
         model.fit(history)
-    return pd.DataFrame(rows, columns=["yhat", "lower", "upper", "trend", "weekly", "holidays"], index=test.index)
+    forecast_frame = pd.DataFrame(
+        rows, columns=["yhat", "lower", "upper", "trend", "weekly", "holidays"], index=test.index
+    )
+    forecast_frame.attrs["train_mae"] = train_mae
+    return forecast_frame
 
 
 def tune_prophet(
     train: pd.Series, features: pd.DataFrame, key: str, holidays: str, log_lines: list[str]
 ):
-    """Select Prophet trend/weekly-seasonality priors using expanding walk-forward folds."""
+    """Select Prophet priors and score default and tuned setups on expanding folds."""
     validation_days = 7
     folds = [
         (train.iloc[:-2 * validation_days], train.iloc[-2 * validation_days:-validation_days]),
         (train.iloc[:-validation_days], train.iloc[-validation_days:]),
     ]
-    candidates = [(0.01, 1.0), (0.01, 10.0), (0.1, 1.0), (0.1, 10.0)]
-    scores = []
-    for changepoint_scale, seasonality_scale in candidates:
+
+    def score_configuration(configuration):
         fold_mae = []
+        fold_train_mae = []
+        for fold_train, validation in folds:
+            prediction = fit_prophet(
+                fold_train, validation,
+                features.loc[fold_train.index], features.loc[validation.index], holidays,
+                changepoint_prior_scale=configuration["changepoint_prior_scale"],
+                seasonality_prior_scale=configuration["seasonality_prior_scale"],
+                holidays_prior_scale=configuration["holidays_prior_scale"],
+                changepoint_range=configuration["changepoint_range"],
+                yearly_seasonality=configuration["yearly_seasonality"],
+            )
+            fold_mae.append(float(np.mean(np.abs(
+                validation.values - np.maximum(prediction["yhat"].values, 0)
+            ))))
+            fold_train_mae.append(float(prediction.attrs["train_mae"]))
+        return float(np.mean(fold_train_mae)), float(np.mean(fold_mae))
+
+    default_configuration = {
+        "changepoint_prior_scale": DEFAULT_PROPHET_CHANGEPOINT_SCALE,
+        "seasonality_prior_scale": DEFAULT_PROPHET_SEASONALITY_SCALE,
+        "holidays_prior_scale": DEFAULT_PROPHET_HOLIDAYS_SCALE,
+        "changepoint_range": 0.8,
+        "yearly_seasonality": False,
+    }
+    default_train_mae, default_mae = score_configuration(default_configuration)
+    loss_rows = [{
+        "model": "Prophet", "trial": 0, "Train Loss": default_train_mae,
+        "Validation Loss": default_mae, "configuration": "Default parameter configuration",
+    }]
+    # Keep yearly seasonality disabled: the expanding folds have less than two
+    # years of training history, so yearly terms are not reliably identified.
+    # Vary trend flexibility, seasonal and holiday regularization, and the
+    # portion of history where Prophet may place changepoints.
+    candidates = [
+        {**default_configuration, "changepoint_prior_scale": cp, "seasonality_prior_scale": sp}
+        for cp, sp in ((0.001, 1.0), (0.005, 10.0), (0.01, 1.0),
+                       (0.01, 10.0), (0.03, 10.0), (0.1, 10.0), (0.3, 10.0))
+    ]
+    candidates.extend([
+        {**default_configuration, "holidays_prior_scale": hp}
+        for hp in (0.1, 1.0, 5.0)
+    ])
+    candidates.extend([
+        {**default_configuration, "changepoint_range": cr}
+        for cr in (0.9, 0.95)
+    ])
+    scores = []
+    for trial, configuration in enumerate(candidates, start=1):
         try:
-            for fold_train, validation in folds:
-                prediction = fit_prophet(
-                    fold_train, validation,
-                    features.loc[fold_train.index], features.loc[validation.index], holidays,
-                    changepoint_prior_scale=changepoint_scale,
-                    seasonality_prior_scale=seasonality_scale,
-                )
-                fold_mae.append(float(np.mean(np.abs(
-                    validation.values - np.maximum(prediction["yhat"].values, 0)
-                ))))
-            scores.append((float(np.mean(fold_mae)), changepoint_scale, seasonality_scale))
+            train_mae, validation_mae = score_configuration(configuration)
+            scores.append((validation_mae, train_mae, configuration))
+            loss_rows.append({
+                "model": "Prophet", "trial": trial, "Train Loss": train_mae,
+                "Validation Loss": validation_mae,
+                "configuration": (
+                    ", ".join(f"{name}={value}" for name, value in configuration.items())
+                ),
+            })
         except Exception as exc:
             logging.warning("Prophet tuning candidate failed for %s: %s", key, exc)
     if not scores:
         raise RuntimeError(f"All Prophet validation candidates failed for '{key}'")
-    validation_mae, changepoint_scale, seasonality_scale = min(scores)
+    validation_mae, _, best_configuration = min(scores, key=lambda score: score[0])
     log_lines.append(
         f"[{key}] Prophet tuned by 2x7-day walk-forward MAE: "
-        f"changepoint_prior_scale={changepoint_scale:g}, "
-        f"seasonality_prior_scale={seasonality_scale:g}; validation MAE {validation_mae:.2f}"
+        f"{best_configuration}; validation MAE {validation_mae:.2f} "
+        f"(default CV MAE {default_mae:.2f})"
     )
-    return changepoint_scale, seasonality_scale
+    return best_configuration, default_mae, float(validation_mae), loss_rows
 
 
 def prophet_feature_importance(
@@ -376,6 +449,9 @@ def prophet_feature_importance(
     holidays: str,
     changepoint_scale: float,
     seasonality_scale: float,
+    holidays_scale: float = DEFAULT_PROPHET_HOLIDAYS_SCALE,
+    changepoint_range: float = 0.8,
+    yearly_seasonality: bool = False,
 ) -> pd.DataFrame:
     """Measure validation-MAE increase after removing each shared predictor."""
     validation_days = 7
@@ -390,6 +466,9 @@ def prophet_feature_importance(
             features.loc[fold_train.index], features.loc[validation.index], holidays,
             changepoint_prior_scale=changepoint_scale,
             seasonality_prior_scale=seasonality_scale,
+            holidays_prior_scale=holidays_scale,
+            changepoint_range=changepoint_range,
+            yearly_seasonality=yearly_seasonality,
         )
         baseline_maes.append(float(np.mean(np.abs(
             validation.values - np.maximum(baseline["yhat"].values, 0)
@@ -405,6 +484,9 @@ def prophet_feature_importance(
                 features.loc[fold_train.index], features.loc[validation.index], holidays,
                 changepoint_prior_scale=changepoint_scale,
                 seasonality_prior_scale=seasonality_scale,
+                holidays_prior_scale=holidays_scale,
+                changepoint_range=changepoint_range,
+                yearly_seasonality=yearly_seasonality,
                 feature_columns=retained,
             )
             ablated_maes.append(float(np.mean(np.abs(
@@ -422,7 +504,7 @@ def run_series(
     test_ratio: float,
     holidays: str,
     log_lines: list[str],
-) -> tuple[pd.DataFrame, pd.DataFrame]:
+) -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame, pd.DataFrame]:
     """Fit all models for one hotel series and save its forecast plot."""
     train, test, features_train, features_test = load_series(data_dir, key, test_ratio)
     plot_dir = output_dir / "plots"
@@ -432,28 +514,73 @@ def run_series(
         key, len(train), train.index[0].date(), train.index[-1].date(), len(test), test.index[0].date(),
     )
     save_diagnostics(train, key, plot_dir, log_lines)
-    sarima_order, seasonal_order = tune_sarimax(train, features_train, key, log_lines)
+    (
+        sarima_order,
+        seasonal_order,
+        sarimax_default_mae,
+        sarimax_tuned_mae,
+        sarimax_loss_rows,
+    ) = tune_sarimax(train, features_train, key, log_lines)
     sarimax_feature_importance(train, features_train, sarima_order, seasonal_order).assign(
         Method="Validation MAE increase"
     ).to_csv(output_dir / f"sarimax_importance_{key}.csv", index=False)
-    prophet_changepoint_scale, prophet_seasonality_scale = tune_prophet(
+    (
+        prophet_configuration,
+        prophet_default_mae,
+        prophet_tuned_mae,
+        prophet_loss_rows,
+    ) = tune_prophet(
         train, features_train, key, holidays, log_lines
     )
     prophet_feature_importance(
-        train, features_train, holidays, prophet_changepoint_scale, prophet_seasonality_scale
+        train, features_train, holidays,
+        prophet_configuration["changepoint_prior_scale"],
+        prophet_configuration["seasonality_prior_scale"],
+        prophet_configuration["holidays_prior_scale"],
+        prophet_configuration["changepoint_range"],
+        prophet_configuration["yearly_seasonality"],
     ).assign(Method="Validation MAE increase").to_csv(
         output_dir / f"prophet_importance_{key}.csv", index=False
     )
 
+    tuning_comparison = pd.DataFrame([
+        {
+            "key": key, "model": "SARIMAX", "status": "Default",
+            "MAE": sarimax_default_mae,
+            "configuration": (
+                f"order={DEFAULT_SARIMA_ORDER}, seasonal_order={DEFAULT_SEASONAL_ORDER}"
+            ),
+        },
+        {
+            "key": key, "model": "SARIMAX", "status": "Tuned",
+            "MAE": sarimax_tuned_mae,
+            "configuration": f"order={sarima_order}, seasonal_order={seasonal_order}",
+        },
+        {
+            "key": key, "model": "Prophet", "status": "Default",
+            "MAE": prophet_default_mae,
+            "configuration": (
+                f"changepoint_prior_scale={DEFAULT_PROPHET_CHANGEPOINT_SCALE}, "
+                f"seasonality_prior_scale={DEFAULT_PROPHET_SEASONALITY_SCALE}"
+            ),
+        },
+        {
+            "key": key, "model": "Prophet", "status": "Tuned",
+            "MAE": prophet_tuned_mae,
+            "configuration": str(prophet_configuration),
+        },
+    ])
+    tuning_loss_curves = pd.DataFrame(
+        sarimax_loss_rows + prophet_loss_rows
+    ).assign(key=key)
+
     forecasts = {
-        "Seasonal Naive (weekly)": seasonal_naive(train, test, WEEK),
         "SARIMAX": fit_sarimax(
             train, test, features_train, features_test, sarima_order, seasonal_order, key, output_dir
         ),
         "Prophet": fit_prophet(
             train, test, features_train, features_test, holidays,
-            changepoint_prior_scale=prophet_changepoint_scale,
-            seasonality_prior_scale=prophet_seasonality_scale,
+            **prophet_configuration,
         ),
     }
 
@@ -486,7 +613,12 @@ def run_series(
         )
 
     _save_forecast_plot(train, test, forecasts, key, plot_dir)
-    return pd.DataFrame(metric_rows), pd.concat(forecast_frames, ignore_index=True)
+    return (
+        pd.DataFrame(metric_rows),
+        pd.concat(forecast_frames, ignore_index=True),
+        tuning_comparison,
+        tuning_loss_curves,
+    )
 
 
 def _save_forecast_plot(
@@ -536,21 +668,37 @@ def main() -> None:
     log_lines = []
     all_metrics = []
     all_forecasts = []
+    all_tuning_comparisons = []
+    all_tuning_loss_curves = []
     for key in args.keys:
-        metrics, forecasts = run_series(
+        metrics, forecasts, tuning_comparison, tuning_loss_curves = run_series(
             key, args.data_dir, args.out_dir, args.test_ratio, args.holidays, log_lines
         )
         all_metrics.append(metrics)
         all_forecasts.append(forecasts)
+        all_tuning_comparisons.append(tuning_comparison)
+        all_tuning_loss_curves.append(tuning_loss_curves)
 
     metrics_path = args.out_dir / "metrics.csv"
     forecasts_path = args.out_dir / "forecasts.csv"
     diagnostics_path = args.out_dir / "diagnostics.txt"
+    tuning_comparison_path = args.out_dir / "tuning_comparison.csv"
+    tuning_loss_curves_path = args.out_dir / "tuning_loss_curves.csv"
     pd.concat(all_metrics, ignore_index=True).round(3).to_csv(metrics_path, index=False)
     pd.concat(all_forecasts, ignore_index=True).to_csv(forecasts_path, index=False)
+    pd.concat(all_tuning_comparisons, ignore_index=True).round(3).to_csv(
+        tuning_comparison_path, index=False
+    )
+    pd.concat(all_tuning_loss_curves, ignore_index=True).round(3).to_csv(
+        tuning_loss_curves_path, index=False
+    )
     diagnostics_path.write_text("\n".join(log_lines) + "\n", encoding="utf-8")
     print("\n".join(log_lines))
-    logging.info("Saved metrics.csv, forecasts.csv, diagnostics.txt, and plots/ in '%s'", args.out_dir)
+    logging.info(
+        "Saved metrics.csv, forecasts.csv, tuning_comparison.csv, tuning_loss_curves.csv, "
+        "diagnostics.txt, and plots/ in '%s'",
+        args.out_dir,
+    )
 
 
 if __name__ == "__main__":

@@ -59,6 +59,9 @@ def load_dashboard_data() -> dict:
     # Classical results are long-form (one row per date and model); pivot them
     # into columns so they can share the dashboard's weekly chart.
     classical_forecasts = pd.read_csv(CLASSICAL_DIR / "forecasts.csv", parse_dates=["date"])
+    classical_forecasts = classical_forecasts[
+        classical_forecasts["model"] != "Seasonal Naive (weekly)"
+    ]
     classical_forecasts = classical_forecasts.pivot(
         index=["key", "date"], columns="model", values="yhat"
     ).reset_index().rename(columns={"key": "hotel_key", "date": "Date"})
@@ -90,6 +93,9 @@ def load_dashboard_data() -> dict:
     staffing_plan = pd.read_csv(out_dir / "dashboard_staffing_plan.csv")
     ml_metrics = pd.read_csv(out_dir / "evaluation_metrics.csv")
     classical_metrics = pd.read_csv(CLASSICAL_DIR / "metrics.csv")
+    classical_metrics = classical_metrics[
+        classical_metrics["model"] != "Seasonal Naive (weekly)"
+    ]
     classical_metrics = classical_metrics.rename(columns={"key": "Hotel", "model": "Model"})
     classical_metrics["Hotel"] = classical_metrics["Hotel"].map(
         {"city": "City", "resort": "Resort", "all": "All"}
@@ -141,7 +147,7 @@ with tab1:
     with ctrl_col2:
         model_choice = st.selectbox(
             "Select Forecast Model",
-            ["Random Forest", "XGBoost", "Seasonal Naive (weekly)", "SARIMAX", "Prophet", "All Models"]
+            ["Random Forest", "XGBoost", "SARIMAX", "Prophet", "All Models"]
         )
 
     # Retrieve selected data
@@ -156,7 +162,6 @@ with tab1:
     model_col_map = {
         "Random Forest": "pred_rf",
         "XGBoost": "pred_xgboost",
-        "Seasonal Naive (weekly)": "Seasonal Naive (weekly)",
         "SARIMAX": "SARIMAX",
         "Prophet": "Prophet",
     }
@@ -221,7 +226,6 @@ with tab1:
         models_to_plot = {
             "Random Forest": {"column": "pred_rf", "color": "#00d2b4"},
             "XGBoost": {"column": "pred_xgboost", "color": "#ff6b6b"},
-            "Seasonal Naive (weekly)": {"column": "Seasonal Naive (weekly)", "color": "#5dade2"},
             "SARIMAX": {"column": "SARIMAX", "color": "#58d68d"},
             "Prophet": {"column": "Prophet", "color": "#ec7063"},
         }
@@ -297,7 +301,24 @@ with tab1:
             ).sort_values(["Model", "_status_order"]).drop(columns="_status_order")
             hotel_metrics = hotel_metrics[hotel_metrics["Tuning Status"] != "Default Baseline"]
             hotel_metrics = hotel_metrics.drop(columns="Tuning Status")
-        st.dataframe(hotel_metrics, hide_index=True, width="stretch")
+        metric_columns = [
+            column for column in ("MAE", "RMSE", "MASE")
+            if column in hotel_metrics.columns
+        ]
+
+        def highlight_best_error(values: pd.Series) -> list[str]:
+            numeric_values = pd.to_numeric(values, errors="coerce")
+            best_value = numeric_values.min()
+            return [
+                "background-color: #cce8d1"
+                if pd.notna(value) and value == best_value else ""
+                for value in numeric_values
+            ]
+
+        styled_metrics = hotel_metrics.style.apply(
+            highlight_best_error, subset=metric_columns, axis=0
+        )
+        st.dataframe(styled_metrics, hide_index=True, width="stretch")
 
 
     with row1_col2:
@@ -309,45 +330,84 @@ with tab1:
     st.markdown("### Before vs. After Tuning Performance")
     selected_tuning_model = st.selectbox(
         "Select Model for Tuning Comparison",
-        ["XGBoost", "Random Forest"],
+        ["XGBoost", "Random Forest", "SARIMAX", "Prophet"],
     )
-    loss_curve_files = {
-        "XGBoost": f"loss_curve_xgb_{hotel_key}.csv",
-        "Random Forest": f"loss_curve_rf_{hotel_key}.csv",
-    }
-    loss_curve_path = PROCESSED_DIR / loss_curve_files[selected_tuning_model]
-    if loss_curve_path.is_file():
-        loss_curve = pd.read_csv(loss_curve_path)
-        iteration_column = "Iteration" if "Iteration" in loss_curve.columns else "Trial_Iteration"
-        loss_curve = loss_curve.rename(columns={
-            iteration_column: "Iteration",
-            "Train_Loss": "Train Loss",
-            "Test_Loss": "Test Loss",
-        })
-        loss_curve_long = loss_curve.melt(
-            id_vars="Iteration",
-            value_vars=["Train Loss", "Test Loss"],
-            var_name="Loss Type",
-            value_name="Loss",
-        )
-        fig_loss = px.line(
-            loss_curve_long,
-            x="Iteration",
-            y="Loss",
-            color="Loss Type",
-            markers=True,
-            labels={"Iteration": "Iteration / Trial", "Loss": "MAE Loss"},
-        )
-        fig_loss.update_layout(
-            plot_bgcolor="#ffffff",
-            paper_bgcolor="#ffffff",
-            font_color="#1f2937",
-            height=420,
-            margin=dict(l=10, r=10, t=30, b=10),
-        )
-        st.plotly_chart(fig_loss, width="stretch")
+    if selected_tuning_model in ("XGBoost", "Random Forest"):
+        loss_curve_files = {
+            "XGBoost": f"loss_curve_xgb_{hotel_key}.csv",
+            "Random Forest": f"loss_curve_rf_{hotel_key}.csv",
+        }
+        loss_curve_path = PROCESSED_DIR / loss_curve_files[selected_tuning_model]
+        if loss_curve_path.is_file():
+            loss_curve = pd.read_csv(loss_curve_path)
+            iteration_column = "Iteration" if "Iteration" in loss_curve.columns else "Trial_Iteration"
+            loss_curve = loss_curve.rename(columns={
+                iteration_column: "Iteration",
+                "Train_Loss": "Train Loss",
+                "Test_Loss": "Test Loss",
+            })
+            loss_curve_long = loss_curve.melt(
+                id_vars="Iteration",
+                value_vars=["Train Loss", "Test Loss"],
+                var_name="Loss Type",
+                value_name="Loss",
+            )
+            fig_loss = px.line(
+                loss_curve_long,
+                x="Iteration",
+                y="Loss",
+                color="Loss Type",
+                markers=True,
+                labels={"Iteration": "Iteration / Trial", "Loss": "MAE Loss"},
+            )
+            fig_loss.update_layout(
+                plot_bgcolor="#ffffff",
+                paper_bgcolor="#ffffff",
+                font_color="#1f2937",
+                height=420,
+                margin=dict(l=10, r=10, t=30, b=10),
+            )
+            st.plotly_chart(fig_loss, width="stretch")
+        else:
+            st.info(f"Loss curve is not available yet. Run train_ml_forecast.py to create {loss_curve_path.name}.")
     else:
-        st.info(f"Loss curve is not available yet. Run train_ml_forecast.py to create {loss_curve_path.name}.")
+        loss_curve_path = CLASSICAL_DIR / "tuning_loss_curves.csv"
+        if loss_curve_path.is_file():
+            loss_curve = pd.read_csv(loss_curve_path)
+            loss_curve = loss_curve[
+                (loss_curve["key"] == hotel_key)
+                & (loss_curve["model"] == selected_tuning_model)
+            ].sort_values("trial")
+            if not loss_curve.empty:
+                fig_loss = px.line(
+                    loss_curve,
+                    x="trial",
+                    y=["Train Loss", "Validation Loss"],
+                    markers=True,
+                    hover_data={"configuration": True, "trial": True},
+                    labels={
+                        "trial": "Candidate trial (0 = default settings)",
+                        "value": "MAE (bookings/day)",
+                        "variable": "Loss Type",
+                    },
+                )
+                fig_loss.update_layout(
+                    plot_bgcolor="#ffffff",
+                    paper_bgcolor="#ffffff",
+                    font_color="#1f2937",
+                    height=420,
+                    margin=dict(l=10, r=10, t=30, b=10),
+                )
+                st.plotly_chart(fig_loss, width="stretch")
+                st.caption(
+                    "Each point is a parameter configuration scored across expanding-window folds. "
+                    "Trial 0 is the default setup; the remaining trials are tuning candidates. "
+                    "Validation loss is used to select the tuned configuration."
+                )
+            else:
+                st.info("Loss curve is not available for this hotel. Run forecast_classical.py.")
+        else:
+            st.info("Loss curve is not available yet. Run forecast_classical.py to create tuning_loss_curves.csv.")
 
     st.markdown("### Hyperparameter Tuning")
     for model_label, model_key in (("XGBoost", "xgb"), ("Random Forest", "rf")):
@@ -434,41 +494,15 @@ with tab1:
             fig_rf.update_yaxes(autorange="reversed")
             st.plotly_chart(fig_rf, width="stretch")
 
-    st.subheader("Classical Model Interpretation")
-    classical_actuals = pd.read_csv(CLASSICAL_DIR / "forecasts.csv", parse_dates=["date"])
-    naive = classical_actuals[
-        (classical_actuals["key"] == hotel_key)
-        & (classical_actuals["model"] == "Seasonal Naive (weekly)")
-    ]
-    if not naive.empty:
-        st.markdown("**Weekly Seasonal Naive: actual vs. lag-7 forecast**")
-        fig_naive = px.scatter(
-            naive, x="y_true", y="yhat",
-            labels={"y_true": "Actual bookings/day", "yhat": "7-day-lag forecast"},
-        )
-        upper = max(naive["y_true"].max(), naive["yhat"].max())
-        fig_naive.add_shape(type="line", x0=0, y0=0, x1=upper, y1=upper,
-                            line=dict(dash="dash", color="gray"))
-        fig_naive.update_layout(plot_bgcolor="#ffffff", paper_bgcolor="#ffffff",
-                                font_color="#1f2937", height=300)
-        st.plotly_chart(fig_naive, width="stretch")
-
     interpretation = data["classical_interpretation"][hotel_key]
     coefficients = interpretation["sarimax"]
     prophet_parts = interpretation["prophet"]
     sarimax_importance = interpretation["sarimax_importance"]
     prophet_importance = interpretation["prophet_importance"]
-    st.markdown("**SARIMAX and Prophet feature importance (shared predictors)**")
-    st.caption(
-        "Both models use the same calendar, lag, and rolling-average predictors. Importance is "
-        "the increase in validation MAE after removing one predictor "
-        "(bookings/day). Positive bars mean that item helped accuracy; negative bars mean "
-        "removing it improved accuracy. Prophet's trend, weekly seasonality, and holidays "
-        "remain separate model components."
-    )
+
     classical_imp_col1, classical_imp_col2 = st.columns(2)
     with classical_imp_col1:
-        st.markdown("**SARIMAX — shared predictors**")
+        st.markdown("**SARIMAX**")
         if not sarimax_importance.empty and "Method" in sarimax_importance.columns:
             fig_sarimax_imp = px.bar(
                 sarimax_importance.head(10).sort_values("Importance", ascending=False),
@@ -485,7 +519,7 @@ with tab1:
         else:
             st.info("Run forecast_classical.py to calculate SARIMAX validation-MAE importance.")
     with classical_imp_col2:
-        st.markdown("**Prophet — shared predictors**")
+        st.markdown("**Prophet**")
         if not prophet_importance.empty and "Method" in prophet_importance.columns:
             fig_prophet_imp = px.bar(
                 prophet_importance.sort_values("Importance", ascending=False),
