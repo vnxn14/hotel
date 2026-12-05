@@ -676,12 +676,23 @@ with tab2:
                 "dash": "solid" if is_historical else "dash",
             },
         )
-    fig_room_mix.add_vline(
+    fig_room_mix.add_shape(
+        type="line",
+        x0=forecast_start,
+        x1=forecast_start,
+        y0=0,
+        y1=1,
+        yref="paper",
+        line=dict(dash="dot", color="#374151"),
+    )
+    fig_room_mix.add_annotation(
         x=forecast_start,
-        line_dash="dot",
-        line_color="#374151",
-        annotation_text="Forecast Start",
-        annotation_position="top",
+        y=1,
+        yref="paper",
+        text="Forecast start",
+        showarrow=False,
+        xanchor="left",
+        yanchor="bottom",
     )
     fig_room_mix.update_layout(
         plot_bgcolor="#ffffff",
