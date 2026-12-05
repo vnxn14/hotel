@@ -1,24 +1,3 @@
-"""
-Shared preprocessing - Hotel Booking Analytics (used by ALL three tasks).
-
-Run once on the raw CSV. Every branch (cancellation risk, clustering, forecasting)
-then reads the saved base file or imports load_and_clean_base().
-
-    python shared_preprocessing.py                 # hotel_bookings.csv -> processed_data/0_base_clean.csv
-
-    # inside a branch script:
-    from shared_preprocessing import load_and_clean_base
-    df = load_and_clean_base("hotel_bookings.csv")
-
-Rules for this file:
-  * Only rule-based, row-by-row cleaning (constants, formulas, fixed bins). Nothing is learned
-    from the data (no scaler, encoder, mean imputation or quantile caps), so it is safe to run
-    BEFORE any train/validation/test split.
-  * Duplicates are NOT dropped here, because forecasting needs every booking.
-    Cancellation risk and clustering drop them inside their own branch.
-  * Leakage columns (reservation_status, booking_changes, ...) are NOT dropped here, so the
-    base file can still be used for EDA and the dashboard. The cancellation branch removes them.
-"""
 import os
 import logging
 import numpy as np

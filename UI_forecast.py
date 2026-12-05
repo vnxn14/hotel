@@ -1,9 +1,5 @@
-"""
-Hotel Demand Forecast & Decision Support Dashboard.
-Powered by Streamlit and Plotly.
-"""
-
 import ast
+import html
 import json
 import os
 from pathlib import Path
@@ -56,6 +52,18 @@ def load_dashboard_data() -> dict:
         prediction_path = out_dir / f"preds_ml_room_{room_type}.csv"
         if prediction_path.is_file():
             room_type_predictions[room_type] = pd.read_csv(prediction_path, parse_dates=["Date"])
+
+    room_classical_path = CLASSICAL_DIR / "room_type_forecasts.csv"
+    if room_classical_path.is_file():
+        room_classical = pd.read_csv(room_classical_path, parse_dates=["date"])
+        for room_type, frame in room_type_predictions.items():
+            classical_room = room_classical[room_classical["key"] == f"room_{room_type}"]
+            if not classical_room.empty:
+                classical_room = classical_room.pivot(
+                    index="date", columns="model", values="yhat"
+                ).rename_axis("Date").reset_index()
+                frame = frame.merge(classical_room, on="Date", how="left")
+                room_type_predictions[room_type] = frame
 
     # Classical results are long-form (one row per date and model); pivot them
     # into columns so they can share the dashboard's weekly chart.
@@ -564,11 +572,13 @@ with tab2:
     st.title("Room Type Demand Forecast")
     room_forecast_model = st.selectbox(
         "Select Model for Room Type Forecast",
-        ["XGBoost", "Random Forest"],
+        ["XGBoost", "Random Forest", "SARIMAX", "Prophet"],
     )
     room_prediction_column = {
         "XGBoost": "pred_xgboost",
         "Random Forest": "pred_rf",
+        "SARIMAX": "SARIMAX",
+        "Prophet": "Prophet",
     }[room_forecast_model]
     room_type_predictions = data["room_type_predictions"]
     available_room_predictions = {
@@ -605,6 +615,12 @@ with tab2:
         for room_type, frame in available_room_predictions.items()
         if room_type in room_types and not frame.empty
     }
+    if not valid_room_predictions:
+        st.info(
+            "Room type forecasts are not available yet. Run train_ml_forecast.py to generate "
+            "XGBoost and Random Forest predictions. Run forecast_room_types.py for SARIMAX "
+            "and Prophet forecasts."
+        )
     forecast_start = min(
         (pd.to_datetime(frame["Date"]).min() for frame in valid_room_predictions.values()),
         default=pd.Timestamp("2026-01-05"),
@@ -726,20 +742,42 @@ with tab2:
             st.caption(f"4-week forecast: {volume:,.0f}")
 
     st.subheader("Room Type Model Metrics")
-    metrics_path = PROCESSED_DIR / "evaluation_metrics.csv"
-    if metrics_path.is_file():
-        room_metrics = pd.read_csv(metrics_path)
-        room_metrics = room_metrics[
-            room_metrics["Hotel"].astype(str).str.contains("Room", case=False, na=False)
-            & (room_metrics["Tuning Status"] == "Tuned")
-        ].copy()
-        metric_columns = ["MAE", "RMSE", "MASE"]
-        required_columns = ["Hotel", "Model", "Tuning Status", *metric_columns]
+    metric_columns = ["MAE", "RMSE", "MASE"]
+    room_metric_frames = []
+    ml_metrics_path = PROCESSED_DIR / "evaluation_metrics.csv"
+    if ml_metrics_path.is_file():
+        ml_room_metrics = pd.read_csv(ml_metrics_path)
+        ml_room_metrics = ml_room_metrics[
+            ml_room_metrics["Hotel"].astype(str).str.contains("Room", case=False, na=False)
+            & ml_room_metrics["Model"].isin(["XGBoost", "Random Forest"])
+            & (ml_room_metrics["Tuning Status"] == "Tuned")
+        ]
+        room_metric_frames.append(ml_room_metrics)
+
+    classical_metrics_path = CLASSICAL_DIR / "room_type_metrics.csv"
+    if classical_metrics_path.is_file():
+        classical_room_metrics = pd.read_csv(classical_metrics_path)
+        classical_room_metrics = classical_room_metrics[
+            classical_room_metrics["Hotel"].astype(str).str.contains("Room", case=False, na=False)
+            & classical_room_metrics["Model"].isin(["SARIMAX", "Prophet"])
+            & (classical_room_metrics["Tuning Status"] == "Tuned")
+        ]
+        room_metric_frames.append(classical_room_metrics)
+
+    if room_metric_frames:
+        room_metrics = pd.concat(room_metric_frames, ignore_index=True)
+        required_columns = ["Hotel", "Model", *metric_columns]
         if not room_metrics.empty and set(required_columns).issubset(room_metrics.columns):
             room_metrics["Hotel"] = room_metrics["Hotel"].astype(str).str.replace(
                 "_", " ", regex=False
-            ).str.replace(r"^Room\s*", "", regex=True).str.upper()
-            room_metrics = room_metrics.sort_values(["Hotel", "Model"])
+            ).str.title()
+            room_order = {f"Room {letter}": index for index, letter in enumerate(("A", "D", "E"))}
+            model_order = {name: index for index, name in enumerate(
+                ("XGBoost", "Random Forest", "SARIMAX", "Prophet")
+            )}
+            room_metrics["_room_order"] = room_metrics["Hotel"].map(room_order).fillna(99)
+            room_metrics["_model_order"] = room_metrics["Model"].map(model_order).fillna(99)
+            room_metrics = room_metrics.sort_values(["_room_order", "_model_order"])
             display_metrics = room_metrics[
                 ["Hotel", "Model", *metric_columns]
             ].rename(columns={"Hotel": "Room Type"}).reset_index(drop=True)
@@ -749,38 +787,49 @@ with tab2:
         display_metrics = pd.DataFrame()
 
     if display_metrics.empty:
-        display_metrics = pd.DataFrame(
-            [
-                {"Room Type": room_type, "Model": model,
-                 "MAE": mae, "RMSE": rmse, "MASE": mase}
-                for room_type, xgboost_values, random_forest_values in [
-                    ("A", (10.8, 15.3, 0.79), (10.9, 15.5, 0.80)),
-                    ("D", (7.9, 11.5, 0.80), (8.1, 11.7, 0.82)),
-                    ("E", (5.8, 8.7, 0.78), (6.0, 8.9, 0.81)),
-                ]
-                for model, values in (
-                    ("XGBoost", xgboost_values), ("Random Forest", random_forest_values)
-                )
-                for mae, rmse, mase in [values]
-            ]
+        st.info(
+            "Tuned room type metrics are not available yet. Run train_ml_forecast.py for "
+            "XGBoost and Random Forest, and forecast_room_types.py for SARIMAX and Prophet."
         )
-        st.caption("Illustrative sample metrics shown because room type evaluation metrics are unavailable.")
+    else:
+        table_html = [
+            '<table style="width:100%; border-collapse:collapse; table-layout:fixed;">',
+            "<thead><tr>",
+        ]
+        for heading in ("Room Type", "Model", *metric_columns):
+            table_html.append(
+                f'<th style="border:1px solid #1f2937; padding:8px; text-align:left;">'
+                f"{html.escape(heading)}</th>"
+            )
+        table_html.append("</tr></thead><tbody>")
 
-    metric_columns = ["MAE", "RMSE", "MASE"]
-    display_metrics = display_metrics.sort_values(["Room Type", "Model"]).reset_index(drop=True)
-    metric_gmap = display_metrics.groupby("Room Type", sort=False)[metric_columns].transform(
-        lambda values: (
-            (values - values.min()) / (values.max() - values.min())
-            if values.max() != values.min()
-            else pd.Series(0.5, index=values.index)
-        )
-    )
-    styled_metrics = display_metrics.style.background_gradient(
-        cmap="Greens_r",
-        subset=metric_columns,
-        axis=None,
-        gmap=metric_gmap,
-        vmin=0,
-        vmax=1,
-    )
-    st.dataframe(styled_metrics, hide_index=True, width="stretch")
+        for room_type, room_rows in display_metrics.groupby("Room Type", sort=False):
+            room_rows = room_rows.reset_index(drop=True)
+            best_values = {metric: room_rows[metric].min() for metric in metric_columns}
+            for row_index, row in room_rows.iterrows():
+                is_group_end = row_index == len(room_rows) - 1
+                bottom_border = "border-bottom:3px solid #1f2937;" if is_group_end else ""
+                table_html.append("<tr>")
+                if row_index == 0:
+                    table_html.append(
+                        f'<td rowspan="{len(room_rows)}" style="border:1px solid #1f2937;'
+                        f' border-bottom:3px solid #1f2937; padding:8px; vertical-align:top;">'
+                        f"{html.escape(str(room_type))}</td>"
+                    )
+                table_html.append(
+                    f'<td style="border:1px solid #1f2937; {bottom_border} padding:8px;">'
+                    f"{html.escape(str(row['Model']))}</td>"
+                )
+                for metric in metric_columns:
+                    is_best = float(row[metric]) == float(best_values[metric])
+                    highlight = (
+                        "background-color:#006b3c; color:#ffffff; font-weight:600;"
+                        if is_best else ""
+                    )
+                    table_html.append(
+                        f'<td style="border:1px solid #1f2937; {bottom_border} {highlight} '
+                        f'padding:8px; text-align:right;">{float(row[metric]):.6f}</td>'
+                    )
+                table_html.append("</tr>")
+        table_html.append("</tbody></table>")
+        st.markdown("\n".join(table_html), unsafe_allow_html=True)
