@@ -1,9 +1,10 @@
 """Shared relative ranking for clustering model comparisons."""
+import numpy as np
 import pandas as pd
 
 
 def rank_models(results):
-    df = pd.DataFrame(results)
+    df = pd.DataFrame(results).copy()
     if df.empty:
         return df
     specs = {
@@ -14,15 +15,24 @@ def rank_models(results):
         'smallest_cluster_pct': (False, 0.15),
         'execution_time': (True, 0.10),
     }
+    metric_columns = [column for column in specs if column in df]
+    numeric = df[metric_columns].apply(pd.to_numeric, errors="coerce")
+    numeric = numeric.where(np.isfinite(numeric))
+    eligible = numeric.notna().any(axis=1)
+    if "error" in df:
+        eligible &= df["error"].isna()
+    candidates = int(eligible.sum())
+
     score = pd.Series(0.0, index=df.index)
     total_weight = 0.0
-    for col, (ascending, weight) in specs.items():
-        if col not in df:
+    for column, (ascending, weight) in specs.items():
+        if column not in numeric:
             continue
-        values = pd.to_numeric(df[col], errors='coerce')
-        if values.notna().sum() == 0:
+        values = numeric[column].where(eligible)
+        if not values.notna().any():
             continue
-        score += values.rank(ascending=ascending, pct=True).fillna(1.0) * weight
+        percentile = values.rank(ascending=ascending, method="average") / candidates
+        score += percentile.fillna(1.0) * weight
         total_weight += weight
-    df['rank_score'] = score / total_weight if total_weight else float('nan')
+    df["rank_score"] = (score / total_weight).where(eligible) if total_weight else np.nan
     return df.sort_values('rank_score', ascending=True, kind='stable')

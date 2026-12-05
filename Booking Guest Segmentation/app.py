@@ -11,18 +11,19 @@ import numpy as np
 import pandas as pd
 import streamlit as st
 import plotly.express as px
-from sklearn import config_context
 from sklearn.compose import ColumnTransformer
 from sklearn.preprocessing import StandardScaler, OneHotEncoder
 from sklearn.impute import SimpleImputer
 from sklearn.pipeline import Pipeline
 from sklearn.cluster import KMeans, AgglomerativeClustering
 from sklearn.mixture import GaussianMixture
-from sklearn.metrics import silhouette_score, davies_bouldin_score, calinski_harabasz_score, adjusted_rand_score
+from sklearn.metrics import adjusted_rand_score
 from sklearn.metrics import pairwise_distances_argmin
 from sklearn.decomposition import PCA
 from sklearn.manifold import TSNE
 
+from evaluation.clustering_metrics import evaluate_clustering
+from evaluation.model_comparison import rank_models
 from models.clustering_themes import NOMINAL_FEATURES, SEGMENTS, explain_cluster, feature_label, profile_table
 from preprocessing.hotel_bookings import MISSING_CSV_VALUES, add_party_composition, prepare_segmentation_data
 
@@ -52,30 +53,40 @@ def numeric_feature_weight(segment: str, attributes: list[str]) -> float:
 
 
 def prepare_matrix(
-    df: pd.DataFrame, attributes: list[str], max_country_levels: int = 20, *, numeric_weight: float = 1.0
-):
+    df: pd.DataFrame,
+    attributes: list[str],
+    max_country_levels: int = 20,
+    *,
+    numeric_weight: float = 1.0,
+    fit_rows: np.ndarray | None = None,
+) -> tuple[pd.DataFrame, np.ndarray, list[str], list[str]]:
+    """Fit feature transformations on the training rows, then transform all requested rows."""
     X = df[attributes].copy()
-    numeric = [
-        column for column in X.select_dtypes(include=np.number)
-        if column not in NOMINAL_FEATURES
-    ]
+    numeric = [column for column in X.select_dtypes(include=np.number) if column not in NOMINAL_FEATURES]
     categorical = [column for column in X if column not in numeric]
     for column in categorical:
-        X[column] = X[column].astype("object").where(X[column].notna(), "Unknown").astype(str)
+        values = X[column].astype("object").where(X[column].notna(), "Unknown").astype(str)
         if column == "country":
-            top = X[column].value_counts().nlargest(max_country_levels).index
-            X[column] = X[column].where(X[column].isin(top), "Other")
+            training_values = values if fit_rows is None else values.iloc[fit_rows]
+            top = training_values.value_counts().nlargest(max_country_levels).index
+            values = values.where(values.isin(top), "Other")
+        X[column] = values
+
     transformers = []
     if numeric:
-        transformers.append(("num", Pipeline([("imputer", SimpleImputer(strategy="median")), ("scale", StandardScaler())]), numeric))
+        numeric_pipeline = Pipeline([
+            ("imputer", SimpleImputer(strategy="median", keep_empty_features=True)),
+            ("scale", StandardScaler()),
+        ])
+        transformers.append(("num", numeric_pipeline, numeric))
     if categorical:
-        try:
-            encoder = OneHotEncoder(handle_unknown="ignore", sparse_output=False)
-        except TypeError:
-            encoder = OneHotEncoder(handle_unknown="ignore", sparse=False)
-        transformers.append(("cat", Pipeline([("imputer", SimpleImputer(strategy="most_frequent")), ("onehot", encoder)]), categorical))
+        encoder = OneHotEncoder(handle_unknown="ignore", sparse_output=False)
+        transformers.append(("cat", encoder, categorical))
+
     prep = ColumnTransformer(transformers, remainder="drop", transformer_weights={"num": numeric_weight})
-    matrix = prep.fit_transform(X)
+    training_frame = X if fit_rows is None else X.iloc[fit_rows]
+    prep.fit(training_frame)
+    matrix = prep.transform(X)
     return X, np.asarray(matrix, dtype=np.float64), numeric, categorical
 
 
@@ -85,52 +96,74 @@ def tsne_projection(matrix: np.ndarray) -> np.ndarray:
     return TSNE(n_components=2, perplexity=perplexity, random_state=42, init="pca").fit_transform(matrix)
 
 
-def score_clustering(matrix: np.ndarray, labels: np.ndarray, max_eval_rows: int = 3000) -> dict:
-    labels = np.asarray(labels)
-    unique = np.unique(labels)
-    if len(unique) < 2 or len(unique) >= len(labels):
-        return {"silhouette": np.nan, "davies_bouldin": np.nan, "calinski_harabasz": np.nan}
-
-    # Stratified sampling guarantees every cluster is represented in the metric sample.
-    if len(labels) > max_eval_rows:
-        rng = np.random.RandomState(42)
-        chosen = []
-        remaining = []
-        for cluster_id in unique:
-            members = np.flatnonzero(labels == cluster_id)
-            chosen.append(int(rng.choice(members)))
-            remaining.extend(np.setdiff1d(members, chosen[-1:], assume_unique=False).tolist())
-        chosen = np.asarray(chosen, dtype=int)
-        slots = max(0, max_eval_rows - len(chosen))
-        if slots and remaining:
-            extra = rng.choice(np.asarray(remaining, dtype=int), size=min(slots, len(remaining)), replace=False)
-            chosen = np.concatenate([chosen, extra])
-        chosen.sort()
-        X_eval = matrix[chosen]
-        y_eval = labels[chosen]
-    else:
-        X_eval = matrix
-        y_eval = labels
-
-    if len(np.unique(y_eval)) < 2 or len(np.unique(y_eval)) >= len(y_eval):
-        return {"silhouette": np.nan, "davies_bouldin": np.nan, "calinski_harabasz": np.nan}
-    dense_eval = X_eval.toarray() if hasattr(X_eval, "toarray") else np.asarray(X_eval)
-    # Compute pairwise distances in chunks to keep the dashboard's memory use bounded.
-    with config_context(working_memory=16):
-        silhouette = silhouette_score(dense_eval, y_eval)
-    return {
-        "silhouette": float(silhouette),
-        "davies_bouldin": float(davies_bouldin_score(dense_eval, y_eval)),
-        "calinski_harabasz": float(calinski_harabasz_score(dense_eval, y_eval)),
-    }
-
-
 SEGMENTATION_MODEL_PARAMETERS = {
     "K-Means": {"init": "k-means++", "n_init": 20},
     "K-Prototypes": {"gamma": 0.5, "n_init": 3},
     "GMM": {"covariance_type": "diag"},
     "Agglomerative Clustering": {"linkage": "ward"},
 }
+
+EVALUATION_SAMPLE_SIZE = 3000
+EVALUATION_VERSION = 2
+
+
+def fit_partition(
+    algorithm: str,
+    X: pd.DataFrame,
+    matrix: np.ndarray,
+    numeric: list[str],
+    categorical: list[str],
+    k: int,
+    seed: int,
+    *,
+    fit_rows: np.ndarray | None = None,
+    prediction_rows: np.ndarray | None = None,
+    params: dict | None = None,
+) -> tuple[np.ndarray, np.ndarray, object]:
+    """Fit one configured model and return assignment labels and original training labels."""
+    if algorithm not in SEGMENTATION_MODEL_PARAMETERS:
+        raise ValueError(f"Unsupported algorithm: {algorithm}")
+    settings = SEGMENTATION_MODEL_PARAMETERS[algorithm] | (params or {})
+    inputs = matrix
+    fit_options = {}
+
+    if algorithm == "K-Means":
+        model = KMeans(
+            n_clusters=k, init=settings["init"], n_init=int(settings["n_init"]), random_state=seed
+        )
+    elif algorithm == "GMM":
+        model = GaussianMixture(
+            n_components=k, covariance_type=settings["covariance_type"], random_state=seed, reg_covar=1e-4
+        )
+    elif algorithm == "Agglomerative Clustering":
+        model = AgglomerativeClustering(n_clusters=k, linkage=settings["linkage"])
+    else:
+        if not KPROTOTYPES_AVAILABLE:
+            raise ImportError("K-Prototypes requires kmodes. Install it with: pip install kmodes")
+        if not numeric or not categorical:
+            raise ValueError("K-Prototypes requires both numeric and categorical attributes.")
+        mixed = X.copy()
+        mixed[numeric] = matrix[:, :len(numeric)]
+        inputs = mixed.to_numpy(dtype=object)
+        fit_options["categorical"] = [mixed.columns.get_loc(column) for column in categorical]
+        model = KPrototypes(
+            n_clusters=k, init="Cao", n_init=int(settings["n_init"]), gamma=float(settings["gamma"]),
+            verbose=0, random_state=seed,
+        )
+
+    training = inputs if fit_rows is None else inputs[fit_rows]
+    fitted_labels = model.fit_predict(training, **fit_options)
+    if fit_rows is None and prediction_rows is None:
+        return fitted_labels, fitted_labels, model
+
+    targets = inputs if prediction_rows is None else inputs[prediction_rows]
+    if algorithm == "Agglomerative Clustering":
+        groups = np.unique(fitted_labels)
+        centers = np.vstack([training[fitted_labels == group].mean(axis=0) for group in groups])
+        labels = groups[pairwise_distances_argmin(targets, centers)]
+    else:
+        labels = model.predict(targets, **fit_options)
+    return labels, fitted_labels, model
 
 
 @st.cache_data(show_spinner=False, max_entries=12)
@@ -145,16 +178,12 @@ def run_clustering(
     attributes_override: list[str] | None = None,
 ) -> tuple[pd.DataFrame, dict, object]:
     """Run segmentation with the configured defaults for the selected model."""
-    if params is None:
-        params = SEGMENTATION_MODEL_PARAMETERS.get(algorithm, {})
-
     spec = SEGMENTS[segment.lower()]
     requested = spec.attributes if attributes_override is None else attributes_override
     attributes = model_attributes(df, requested)
     if len(attributes) < 2:
         raise ValueError("Not enough available attributes in the dataset for this segmentation.")
-    numeric_weight = numeric_feature_weight(segment, attributes)
-    X_raw, matrix, numeric, categorical = prepare_matrix(df, attributes, numeric_weight=numeric_weight)
+
     n = len(df)
     if n < 3:
         raise ValueError("At least three records are required for clustering.")
@@ -163,175 +192,86 @@ def run_clustering(
         raise ValueError(f"Choose a cluster count from 2 to {n - 1:,}.")
     fit_size = min(n, max(sample_limit, k + 1))
     rng = np.random.RandomState(random_state)
-    idx = rng.choice(n, size=fit_size, replace=False) if n > fit_size else np.arange(n)
-    sample_matrix = matrix[idx]
-    model = None
-    if algorithm == "K-Means":
-        model = KMeans(n_clusters=k, init=params.get("init", "k-means++"), n_init=int(params.get("n_init", 10)), random_state=random_state)
-        model.fit(sample_matrix)
-        labels = model.predict(matrix)
-        evaluation_labels = model.predict(sample_matrix)
-    elif algorithm == "GMM":
-        model = GaussianMixture(n_components=k, covariance_type=params.get("covariance_type", "diag"), random_state=random_state, reg_covar=1e-4)
-        model.fit(np.asarray(sample_matrix, dtype=np.float64))
-        labels = model.predict(np.asarray(matrix, dtype=np.float64))
-        evaluation_labels = model.predict(np.asarray(sample_matrix, dtype=np.float64))
-    elif algorithm == "Agglomerative Clustering":
-        linkage = params.get("linkage", "ward")
-        model = AgglomerativeClustering(n_clusters=k, linkage=linkage)
-        evaluation_labels = model.fit_predict(sample_matrix)
-        dense_sample = np.asarray(sample_matrix, dtype=np.float64)
-        centers = np.vstack([dense_sample[evaluation_labels == c].mean(axis=0) for c in sorted(np.unique(evaluation_labels))])
-        # Approximate labels are only used for records outside the fitted sample.
-        labels = pairwise_distances_argmin(matrix, centers)
-        labels[idx] = evaluation_labels
-    elif algorithm == "K-Prototypes":
-        if not KPROTOTYPES_AVAILABLE:
-            raise ImportError("K-Prototypes requires the 'kmodes' package. Install it with: pip install kmodes")
-        if not numeric or not categorical:
-            raise ValueError("K-Prototypes requires both numeric and categorical attributes.")
-        raw = X_raw.copy()
-        for c in numeric:
-            values = pd.to_numeric(raw[c], errors="coerce")
-            median = values.median()
-            filled = values.fillna(0 if pd.isna(median) else median).to_numpy(dtype=np.float64).reshape(-1, 1)
-            scaler = StandardScaler().fit(filled[idx])
-            raw[c] = scaler.transform(filled).ravel() * numeric_weight
-        for c in categorical:
-            raw[c] = raw[c].astype("object").where(raw[c].notna(), "Unknown").astype(str)
-        combined = raw.to_numpy(dtype=object)
-        cat_idx = [raw.columns.get_loc(c) for c in categorical]
-        model = KPrototypes(n_clusters=k, init="Cao", n_init=int(params.get("n_init", 3)), gamma=float(params.get("gamma", 0.5)), verbose=0, random_state=random_state)
-        model.fit(combined[idx], categorical=cat_idx)
-        labels = model.predict(combined, categorical=cat_idx)
-        evaluation_labels = labels[idx]
-    else:
-        raise ValueError(f"Unsupported algorithm: {algorithm}")
-
-    if len(np.unique(labels)) != k:
+    fit_rows = rng.choice(n, size=fit_size, replace=False) if fit_size < n else np.arange(n)
+    numeric_weight = numeric_feature_weight(segment, attributes)
+    X, matrix, numeric, categorical = prepare_matrix(
+        df, attributes, numeric_weight=numeric_weight, fit_rows=fit_rows
+    )
+    labels, fitted_labels, model = fit_partition(
+        algorithm, X, matrix, numeric, categorical, k, random_state, fit_rows=fit_rows, params=params
+    )
+    if len(np.unique(fitted_labels)) != k:
         raise ValueError("Model did not produce the requested K distinct clusters. Try another K or attributes.")
-    metrics = score_clustering(sample_matrix, np.asarray(evaluation_labels))
+    labels[fit_rows] = fitted_labels
+
+    evaluation_rows = min(fit_size, max(EVALUATION_SAMPLE_SIZE, k + 1))
+    scores = evaluate_clustering(matrix[fit_rows], fitted_labels, sample_size=evaluation_rows)
     counts = pd.Series(labels).value_counts()
-    metrics.update({"algorithm": algorithm, "clusters": int(len(counts)), "rows_clustered": int(n),
-                    "evaluation_sample": int(len(idx)), "smallest_cluster_pct": float(counts.min() / n * 100)})
+    scores.update({
+        "algorithm": algorithm,
+        "clusters": len(counts),
+        "rows_clustered": n,
+        "evaluation_sample": evaluation_rows,
+        "fit_rows": fit_rows,
+        "smallest_cluster_pct": float(counts.min() / n * 100),
+    })
     result = df.copy()
     result["cluster"] = labels
-    return result, metrics, model
+    return result, scores, model
 
 
-def fit_comparison_model(algorithm: str, X_raw: pd.DataFrame, matrix: np.ndarray,
-                         numeric: list[str], categorical: list[str], k: int, seed: int,
-                         *, numeric_weight: float = 1.0) -> np.ndarray:
-    """Fit one algorithm on the exact same comparison sample and return labels."""
-    k = min(max(2, int(k)), max(2, len(matrix) - 1))
-    if algorithm == "K-Means":
-        model = KMeans(n_clusters=k, init="k-means++", n_init=10, random_state=seed)
-        return model.fit_predict(matrix)
-    if algorithm == "GMM":
-        model = GaussianMixture(n_components=k, covariance_type="diag", random_state=seed, reg_covar=1e-4)
-        return model.fit_predict(matrix)
-    if algorithm == "Agglomerative Clustering":
-        return AgglomerativeClustering(n_clusters=k, linkage="ward").fit_predict(matrix)
-    if algorithm == "K-Prototypes":
-        if not KPROTOTYPES_AVAILABLE:
-            raise ImportError("K-Prototypes requires kmodes. Install it with: pip install kmodes")
-        if not numeric or not categorical:
-            raise ValueError("K-Prototypes requires both numeric and categorical attributes.")
-        raw_mix = X_raw.copy()
-        for col in numeric:
-            values = pd.to_numeric(raw_mix[col], errors="coerce")
-            median = values.median()
-            filled = values.fillna(0 if pd.isna(median) else median).to_numpy(dtype=np.float64).reshape(-1, 1)
-            raw_mix[col] = StandardScaler().fit_transform(filled).ravel() * numeric_weight
-        for col in categorical:
-            raw_mix[col] = raw_mix[col].astype("object").where(raw_mix[col].notna(), "Unknown").astype(str)
-        obj = raw_mix.to_numpy(dtype=object)
-        cat_idx = [raw_mix.columns.get_loc(col) for col in categorical]
-        model = KPrototypes(n_clusters=k, init="Cao", n_init=3, gamma=0.5, verbose=0, random_state=seed)
-        return model.fit_predict(obj, categorical=cat_idx)
-    raise ValueError(f"Unsupported algorithm: {algorithm}")
-
-
-def compute_sampling_stability(algorithm: str, X_raw: pd.DataFrame, matrix: np.ndarray,
-                               numeric: list[str], categorical: list[str], k: int,
-                               repeats: int = 3, base_seed: int = 42,
-                               *, numeric_weight: float = 1.0) -> list[float]:
-    """Sampling stability: fit on different 80% subsets, compare predictions on a shared 20% holdout."""
-    n = len(matrix)
+def compute_sampling_stability(
+    algorithm: str,
+    sample: pd.DataFrame,
+    attributes: list[str],
+    k: int,
+    repeats: int = 3,
+    base_seed: int = 42,
+    *,
+    numeric_weight: float = 1.0,
+) -> list[float]:
+    """Refit on different subsets and compare predictions on a fixed, unseen holdout."""
+    n = len(sample)
     if n < max(10, k + 2) or repeats < 2:
         return []
-    rng = np.random.RandomState(base_seed)
-    perm = rng.permutation(n)
-    holdout_idx = perm[:max(2, int(round(n * 0.2)))]
-    train_pool = perm[len(holdout_idx):]
-    if len(train_pool) <= k:
+    order = np.random.RandomState(base_seed).permutation(n)
+    holdout = order[:max(2, round(n * 0.2))]
+    training_pool = order[len(holdout):]
+    if len(training_pool) <= k:
         return []
+
+    fit_size = min(len(training_pool), max(k + 1, round(len(training_pool) * 0.8)))
     predictions = []
-    for run_no in range(repeats):
-        run_rng = np.random.RandomState(base_seed + 100 + run_no)
-        fit_size = min(len(train_pool), max(k + 1, int(round(len(train_pool) * 0.8))))
-        fit_idx = run_rng.choice(train_pool, size=fit_size, replace=False)
-        X_fit = np.asarray(matrix[fit_idx], dtype=np.float64)
-        X_hold = np.asarray(matrix[holdout_idx], dtype=np.float64)
-        if algorithm == "K-Means":
-            model = KMeans(n_clusters=k, n_init=10, random_state=base_seed + run_no).fit(X_fit)
-            pred = model.predict(X_hold)
-        elif algorithm == "GMM":
-            model = GaussianMixture(n_components=k, covariance_type="diag", random_state=base_seed + run_no, reg_covar=1e-4).fit(X_fit)
-            pred = model.predict(X_hold)
-        elif algorithm == "Agglomerative Clustering":
-            fit_labels = AgglomerativeClustering(n_clusters=k, linkage="ward").fit_predict(X_fit)
-            centers = np.vstack([X_fit[fit_labels == c].mean(axis=0) for c in sorted(np.unique(fit_labels))])
-            pred = pairwise_distances_argmin(X_hold, centers)
-        elif algorithm == "K-Prototypes":
-            if not KPROTOTYPES_AVAILABLE or not numeric or not categorical:
-                return []
-            raw = X_raw.copy()
-            for col in numeric:
-                values = pd.to_numeric(raw[col], errors="coerce")
-                med = values.median()
-                filled = values.fillna(0 if pd.isna(med) else med).to_numpy(dtype=np.float64).reshape(-1, 1)
-                scaler = StandardScaler().fit(filled[fit_idx])
-                raw[col] = scaler.transform(filled).ravel() * numeric_weight
-            for col in categorical:
-                raw[col] = raw[col].where(raw[col].notna(), "Unknown").astype(str)
-            obj = raw.to_numpy(dtype=object)
-            cat_idx = [raw.columns.get_loc(c) for c in categorical]
-            model = KPrototypes(n_clusters=k, init="Cao", n_init=3, gamma=0.5, verbose=0, random_state=base_seed + run_no)
-            model.fit(obj[fit_idx], categorical=cat_idx)
-            pred = model.predict(obj[holdout_idx], categorical=cat_idx)
-        else:
+    for repeat in range(repeats):
+        rng = np.random.RandomState(base_seed + 100 + repeat)
+        fit_rows = rng.choice(training_pool, size=fit_size, replace=False)
+        try:
+            X, matrix, numeric, categorical = prepare_matrix(
+                sample, attributes, numeric_weight=numeric_weight, fit_rows=fit_rows
+            )
+            predicted, fitted, _ = fit_partition(
+                algorithm, X, matrix, numeric, categorical, k, base_seed + repeat,
+                fit_rows=fit_rows, prediction_rows=holdout,
+            )
+        except (ValueError, FloatingPointError, np.linalg.LinAlgError):
+            # A smaller training subset can be unsuitable even when the full sample fits.
             return []
-        predictions.append(np.asarray(pred))
-    return [float(adjusted_rand_score(predictions[i], predictions[j]))
-            for i in range(len(predictions)) for j in range(i + 1, len(predictions))]
+        holdout_clusters = len(np.unique(predicted))
+        if len(np.unique(fitted)) != k or not 2 <= holdout_clusters < len(holdout):
+            return []
+        predictions.append(predicted)
+
+    return [
+        float(adjusted_rand_score(left, right))
+        for i, left in enumerate(predictions)
+        for right in predictions[i + 1:]
+    ]
 
 
-def calculate_model_rank(successful: pd.DataFrame) -> pd.DataFrame:
-    """Relative composite rank; quality, sampling stability, balance and runtime are explicit."""
-    rank = successful.copy()
-    specs = {
-        "silhouette": (False, 0.20),
-        "davies_bouldin": (True, 0.20),
-        "calinski_harabasz": (False, 0.20),
-        "stability_ari": (False, 0.15),
-        "smallest_cluster_pct": (False, 0.15),
-        "execution_time": (True, 0.10),
-    }
-    score = pd.Series(0.0, index=rank.index)
-    total_weight = 0.0
-    for column, (ascending, weight) in specs.items():
-        if column not in rank:
-            continue
-        values = pd.to_numeric(rank[column], errors="coerce")
-        if values.notna().sum() == 0:
-            continue
-        percentile = values.rank(ascending=ascending, pct=True, method="average")
-        score += percentile.fillna(1.0) * weight
-        total_weight += weight
-    rank["rank_score"] = score / total_weight if total_weight else np.nan
-    rank["rank_method"] = "Weighted percentile: internal metrics 60%, sampling stability 15%, cluster balance 15%, runtime 10%"
-    return rank.sort_values("rank_score", ascending=True, kind="stable")
+def top_ranked_models(ranked: pd.DataFrame) -> list[str]:
+    scores = ranked["rank_score"]
+    top = np.isclose(scores, scores.min(), rtol=0.0, atol=1e-12)
+    return ranked.loc[top, "algorithm"].tolist()
 
 
 if __name__ == "__main__":
@@ -373,6 +313,12 @@ else:
         horizontal=True,
         key="segmentation_view",
     )
+
+
+if st.session_state.get("segmentation_evaluation_version") != EVALUATION_VERSION:
+    for key in ("segment_results", "segment_comparison_results", "comparison_config"):
+        st.session_state.pop(key, None)
+    st.session_state.segmentation_evaluation_version = EVALUATION_VERSION
 
 
 dataset_path = Path(__file__).resolve().parent / "data" / "hotel_bookings.csv"
@@ -490,7 +436,9 @@ if page == "Segmentation":
         if len(selected_attributes) >= 2:
             try:
                 numeric_weight = numeric_feature_weight(segment, selected_attributes)
-                _, viz_matrix, _, _ = prepare_matrix(clustered, selected_attributes, numeric_weight=numeric_weight)
+                _, viz_matrix, _, _ = prepare_matrix(
+                    clustered, selected_attributes, numeric_weight=numeric_weight, fit_rows=metrics.get("fit_rows")
+                )
                 use_tsne = len(viz_matrix) >= 5 and viz_matrix.shape[1] >= 2
                 sample_limit = 1600 if use_tsne else 5000
                 plot_idx = np.random.RandomState(42).choice(
@@ -551,7 +499,8 @@ if page == "Segmentation":
         m1, m2, m3, m4 = st.columns(4)
         m1.metric("Silhouette", "N/A" if pd.isna(metrics["silhouette"]) else f"{metrics['silhouette']:.4f}")
         m2.metric("Davies-Bouldin", "N/A" if pd.isna(metrics["davies_bouldin"]) else f"{metrics['davies_bouldin']:.4f}")
-        m3.metric("Clusters", metrics["clusters"])
+        m3.metric("Calinski-Harabasz", "N/A" if pd.isna(metrics["calinski_harabasz"]) else f"{metrics['calinski_harabasz']:.2f}")
+        st.caption(f"Internal metrics use {metrics['evaluation_sample']:,} fitted records.")
         m4.metric("Smallest Cluster", f"{metrics['smallest_cluster_pct']:.2f}%")
 
         st.markdown("#### Cluster Profile")
@@ -630,16 +579,16 @@ elif page == "Model Comparison & Reporting":
         step = 0
         for segment, selected_cols in feature_settings.items():
             title = SEGMENTS[segment].title
-            seg_df = source_df[selected_cols].copy()
             numeric_weight = numeric_feature_weight(segment, selected_cols)
-            X_raw, full_matrix, numeric, categorical = prepare_matrix(seg_df, selected_cols, numeric_weight=numeric_weight)
             rng = np.random.RandomState(42)
             sample_idx = (
-                rng.choice(len(seg_df), size=comparison_rows, replace=False)
-                if len(seg_df) > comparison_rows else np.arange(len(seg_df))
+                rng.choice(len(source_df), size=comparison_rows, replace=False)
+                if len(source_df) > comparison_rows else np.arange(len(source_df))
             )
-            sample_raw = X_raw.iloc[sample_idx].reset_index(drop=True)
-            sample_matrix = full_matrix[sample_idx]
+            sample = source_df.iloc[sample_idx].reset_index(drop=True)
+            sample_raw, sample_matrix, numeric, categorical = prepare_matrix(
+                sample, selected_cols, numeric_weight=numeric_weight
+            )
             model_rows = []
             model_outputs = {}
             for algorithm in SEGMENTATION_MODEL_PARAMETERS:
@@ -647,28 +596,27 @@ elif page == "Model Comparison & Reporting":
                 progress.progress(step / total_steps, text=f"{title} \u00b7 Running {algorithm}...")
                 try:
                     t0 = time.perf_counter()
-                    labels = fit_comparison_model(
+                    labels, _, _ = fit_partition(
                         algorithm, sample_raw, sample_matrix, numeric, categorical, comparison_k, 42,
-                        numeric_weight=numeric_weight,
                     )
                     elapsed = time.perf_counter() - t0
                     if len(np.unique(labels)) != comparison_k:
                         raise ValueError("Model did not produce the requested number of clusters.")
-                    metrics = score_clustering(sample_matrix, labels)
+                    metrics = evaluate_clustering(sample_matrix, labels, sample_size=None)
                     unique_labels, counts = np.unique(labels, return_counts=True)
                     metrics.update({"algorithm": algorithm, "clusters": int(len(unique_labels)), "execution_time": elapsed,
                                     "smallest_cluster_pct": float(counts.min() / len(labels) * 100)})
                     stability_scores = compute_sampling_stability(
-                        algorithm, sample_raw, sample_matrix, numeric, categorical,
-                        comparison_k, repeats=int(stability_runs), base_seed=42, numeric_weight=numeric_weight
+                        algorithm, sample, selected_cols, comparison_k,
+                        repeats=int(stability_runs), base_seed=42, numeric_weight=numeric_weight,
                     )
                     metrics["stability_ari"] = float(np.mean(stability_scores)) if stability_scores else np.nan
-                    clustered_sample = source_df.iloc[sample_idx].copy().reset_index(drop=True)
+                    clustered_sample = sample.copy()
                     clustered_sample["cluster"] = labels
                     model_outputs[algorithm] = {"labels": labels, "clustered": clustered_sample, "metrics": metrics, "attributes": selected_cols, "matrix": sample_matrix}
                     model_rows.append(metrics)
                 except Exception as exc:
-                    model_rows.append({"algorithm": algorithm, "error": str(exc)})
+                    model_rows.append({"algorithm": algorithm, "error": str(exc) or type(exc).__name__})
             all_results[segment] = {"table": pd.DataFrame(model_rows), "models": model_outputs, "sample_rows": len(sample_idx), "attributes": selected_cols}
         st.session_state.segment_comparison_results = all_results
         st.session_state.comparison_config = comparison_config
@@ -689,22 +637,34 @@ elif page == "Model Comparison & Reporting":
                     st.dataframe(failed, use_container_width=True, hide_index=True)
             successful = table[table["error"].isna()] if "error" in table.columns else table
             if not successful.empty:
-                rank = calculate_model_rank(successful)
+                rank = rank_models(successful)
                 display = rank[["algorithm", "silhouette", "davies_bouldin", "calinski_harabasz", "clusters", "execution_time", "stability_ari", "smallest_cluster_pct", "rank_score"]].rename(columns={
                     "algorithm":"Model", "silhouette":"Silhouette ↑", "davies_bouldin":"Davies-Bouldin ↓",
                     "calinski_harabasz":"Calinski-Harabasz ↑", "clusters":"Clusters", "execution_time":"Time (s)",
                     "stability_ari":"Sampling Stability ARI ↑", "smallest_cluster_pct":"Smallest Cluster (%)", "rank_score":"Combined Rank ↓"})
-                st.dataframe(display.style.format(precision=4), use_container_width=True)
-                winner = rank.iloc[0]
-                winner_name = str(winner["algorithm"])
+                st.dataframe(display.style.format(precision=4, na_rep="N/A"), use_container_width=True)
+                winners = top_ranked_models(rank)
                 st.markdown("#### Metric Comparison")
                 metric_choice = st.selectbox(f"Metric to visualize — {title}", ["silhouette", "davies_bouldin", "calinski_harabasz", "execution_time", "stability_ari"], key=f"segment_compare_metric_{segment}")
                 bar = px.bar(successful, x="algorithm", y=metric_choice, color="algorithm", title=f"{title} \u00b7 {metric_choice.replace('_', ' ').title()}", template="plotly_white")
                 bar.update_layout(showlegend=False, xaxis_title="Clustering Algorithm", yaxis_title=metric_choice.replace("_", " ").title())
                 st.plotly_chart(bar, use_container_width=True)
-                st.markdown(f"#### 🏆 Best model: {winner_name}")
-                st.caption(f"Combined rank: {winner['rank_score']:.4f} (lower is better). Best among successful models for the current settings.")
-        st.info("Interpretation: Silhouette and Calinski-Harabasz are higher-is-better; Davies-Bouldin is lower-is-better. Sampling Stability ARI compares predictions on a shared holdout after fitting on different training subsets. It is not the same as rerunning on identical data. Metrics are calculated on the same encoded sample within each segmentation.")
+                if winners:
+                    label = "Top-ranked model" if len(winners) == 1 else "Tied top-ranked models"
+                    st.markdown(f"#### {label}: {', '.join(winners)}")
+                    st.caption(f"Combined rank: {rank['rank_score'].min():.4f} (lower is better).")
+        st.info(
+            "Silhouette and Calinski-Harabasz favor higher values. Davies-Bouldin favors lower values. "
+            "All models in a segment are scored on the same fitted sample and encoded feature space. "
+            "Sampling Stability ARI compares repeated fits on a shared unseen holdout. Agglomerative "
+            "holdout assignments use the nearest fitted centroid. Each fit learns its own preprocessing."
+        )
+        st.caption(
+            "Combined rank weights: internal metrics 60%, sampling stability 15%, smallest-cluster share "
+            "15%, and runtime 10%. Metrics unavailable for every model are omitted and weights rescaled. "
+            "A missing metric receives the worst percentile when other models have a score. "
+            "Runtime covers fitting and model-specific input preparation."
+        )
     else:
         st.info("Select valid attributes and K to automatically compare models.")
     st.subheader("Reporting")
@@ -784,10 +744,11 @@ elif page == "Model Comparison & Reporting":
                 table = payload["table"].copy()
                 successful = table[table["error"].isna()] if "error" in table.columns else table
                 if not successful.empty:
-                    rank = calculate_model_rank(successful)
-                    winner = rank.iloc[0]
+                    rank = rank_models(successful)
                     table = table.merge(rank[["algorithm", "rank_score"]], on="algorithm", how="left")
-                    st.success(f"Best model: {winner['algorithm']} · Combined Rank Score: {winner['rank_score']:.3f}")
+                    winners = top_ranked_models(rank)
+                    if winners:
+                        st.success(f"Top ranked: {', '.join(winners)} · Combined Rank Score: {rank['rank_score'].min():.3f}")
                 st.dataframe(table, use_container_width=True, hide_index=True)
 
     st.markdown("### Export Summary")
