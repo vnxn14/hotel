@@ -586,11 +586,6 @@ def run_series(
 
     metric_rows = []
     forecast_frames = []
-    prophet = forecasts["Prophet"]
-    pd.DataFrame({"date": test.index, **{column: prophet[column].values
-        for column in ("trend", "weekly", "holidays")}}).to_csv(
-            output_dir / f"prophet_components_{key}.csv", index=False
-        )
     for model_name, prediction in forecasts.items():
         prediction["yhat"] = prediction["yhat"].clip(lower=0)
         metric_rows.append({
