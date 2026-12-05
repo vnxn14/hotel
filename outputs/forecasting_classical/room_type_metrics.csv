@@ -1,0 +1,13 @@
+Hotel,Model,Tuning Status,MAE,RMSE,MASE,Validation MAE,Parameters
+room_A,SARIMAX,Default,30.176,42.099,0.584,,"{""order"": [1, 0, 1], ""seasonal_order"": [0, 1, 1, 7]}"
+room_A,SARIMAX,Tuned,30.176,42.099,0.584,25.103,"{""order"": [1, 0, 1], ""seasonal_order"": [0, 1, 1, 7]}"
+room_A,Prophet,Default,29.734,41.696,0.575,,"{""changepoint_prior_scale"": 0.05, ""seasonality_prior_scale"": 10.0}"
+room_A,Prophet,Tuned,29.734,41.696,0.575,23.828,"{""changepoint_prior_scale"": 0.05, ""seasonality_prior_scale"": 10.0}"
+room_D,SARIMAX,Default,12.839,15.516,1.583,,"{""order"": [1, 0, 1], ""seasonal_order"": [0, 1, 1, 7]}"
+room_D,SARIMAX,Tuned,12.839,15.516,1.583,7.612,"{""order"": [1, 0, 1], ""seasonal_order"": [0, 1, 1, 7]}"
+room_D,Prophet,Default,18.692,21.248,2.305,,"{""changepoint_prior_scale"": 0.05, ""seasonality_prior_scale"": 10.0}"
+room_D,Prophet,Tuned,8.057,10.578,0.993,9.118,"{""changepoint_prior_scale"": 0.3, ""seasonality_prior_scale"": 1.0}"
+room_E,SARIMAX,Default,4.992,6.585,1.228,,"{""order"": [1, 0, 1], ""seasonal_order"": [0, 1, 1, 7]}"
+room_E,SARIMAX,Tuned,4.867,6.458,1.198,4.668,"{""order"": [2, 0, 1], ""seasonal_order"": [1, 1, 1, 7]}"
+room_E,Prophet,Default,4.564,6.242,1.123,,"{""changepoint_prior_scale"": 0.05, ""seasonality_prior_scale"": 10.0}"
+room_E,Prophet,Tuned,4.572,6.251,1.125,4.487,"{""changepoint_prior_scale"": 0.05, ""seasonality_prior_scale"": 1.0}"

@@ -57,6 +57,18 @@ def load_dashboard_data() -> dict:
         if prediction_path.is_file():
             room_type_predictions[room_type] = pd.read_csv(prediction_path, parse_dates=["Date"])
 
+    room_classical_path = CLASSICAL_DIR / "room_type_forecasts.csv"
+    if room_classical_path.is_file():
+        room_classical = pd.read_csv(room_classical_path, parse_dates=["date"])
+        for room_type, frame in room_type_predictions.items():
+            classical_room = room_classical[room_classical["key"] == f"room_{room_type}"]
+            if not classical_room.empty:
+                classical_room = classical_room.pivot(
+                    index="date", columns="model", values="yhat"
+                ).rename_axis("Date").reset_index()
+                frame = frame.merge(classical_room, on="Date", how="left")
+                room_type_predictions[room_type] = frame
+
     # Classical results are long-form (one row per date and model); pivot them
     # into columns so they can share the dashboard's weekly chart.
     classical_forecasts = pd.read_csv(CLASSICAL_DIR / "forecasts.csv", parse_dates=["date"])
@@ -564,11 +576,13 @@ with tab2:
     st.title("Room Type Demand Forecast")
     room_forecast_model = st.selectbox(
         "Select Model for Room Type Forecast",
-        ["XGBoost", "Random Forest"],
+        ["XGBoost", "Random Forest", "SARIMAX", "Prophet"],
     )
     room_prediction_column = {
         "XGBoost": "pred_xgboost",
         "Random Forest": "pred_rf",
+        "SARIMAX": "SARIMAX",
+        "Prophet": "Prophet",
     }[room_forecast_model]
     room_type_predictions = data["room_type_predictions"]
     available_room_predictions = {
@@ -605,6 +619,12 @@ with tab2:
         for room_type, frame in available_room_predictions.items()
         if room_type in room_types and not frame.empty
     }
+    if not valid_room_predictions:
+        st.info(
+            "Room type forecasts are not available yet. Run train_ml_forecast.py to generate "
+            "XGBoost and Random Forest predictions. Run forecast_room_types.py for SARIMAX "
+            "and Prophet forecasts."
+        )
     forecast_start = min(
         (pd.to_datetime(frame["Date"]).min() for frame in valid_room_predictions.values()),
         default=pd.Timestamp("2026-01-05"),
@@ -726,7 +746,12 @@ with tab2:
             st.caption(f"4-week forecast: {volume:,.0f}")
 
     st.subheader("Room Type Model Metrics")
-    metrics_path = PROCESSED_DIR / "evaluation_metrics.csv"
+    room_classical_metrics_path = CLASSICAL_DIR / "room_type_metrics.csv"
+    metrics_path = (
+        room_classical_metrics_path
+        if room_forecast_model in ("SARIMAX", "Prophet")
+        else PROCESSED_DIR / "evaluation_metrics.csv"
+    )
     if metrics_path.is_file():
         room_metrics = pd.read_csv(metrics_path)
         room_metrics = room_metrics[
@@ -739,7 +764,7 @@ with tab2:
             room_metrics["Hotel"] = room_metrics["Hotel"].astype(str).str.replace(
                 "_", " ", regex=False
             ).str.title()
-            status_order = {"Default Baseline": 0, "Tuned": 1}
+            status_order = {"Default": 0, "Default Baseline": 0, "Tuned": 1}
             room_metrics["_status_order"] = room_metrics["Tuning Status"].map(status_order).fillna(2)
             room_metrics = room_metrics.sort_values(["Hotel", "Model", "_status_order"])
             room_metrics["Comparison"] = room_metrics.apply(
@@ -755,25 +780,10 @@ with tab2:
         display_metrics = pd.DataFrame()
 
     if display_metrics.empty:
-        display_metrics = pd.DataFrame(
-            [
-                {"Room Type": f"Room Type {room_type}", "Tuning Status": status,
-                 "MAE": mae, "RMSE": rmse, "MASE": mase}
-                for room_type, default_values, tuned_values in [
-                    ("A", (12.4, 17.2, 0.91), (10.8, 15.3, 0.79)),
-                    ("D", (8.7, 12.6, 0.88), (7.9, 11.5, 0.80)),
-                    ("E", (6.3, 9.4, 0.86), (5.8, 8.7, 0.78)),
-                ]
-                for status, values in zip(
-                    ("Default Baseline", "Tuned"), (default_values, tuned_values)
-                )
-                for mae, rmse, mase in [values]
-            ]
+        st.info(f"No evaluation metrics are available for {room_forecast_model} yet.")
+    else:
+        metric_columns = ["MAE", "RMSE", "MASE"]
+        styled_metrics = display_metrics.style.background_gradient(
+            cmap="RdYlGn_r", subset=metric_columns, axis=0
         )
-        st.caption("Illustrative sample metrics shown because room type evaluation metrics are unavailable.")
-
-    metric_columns = ["MAE", "RMSE", "MASE"]
-    styled_metrics = display_metrics.style.background_gradient(
-        cmap="RdYlGn_r", subset=metric_columns, axis=0
-    )
-    st.dataframe(styled_metrics, hide_index=True, width="stretch")
+        st.dataframe(styled_metrics, hide_index=True, width="stretch")
