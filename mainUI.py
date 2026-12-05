@@ -16,16 +16,16 @@ st.set_page_config(
     page_title="Hotel Booking Analytics and Decision Support System",
     page_icon="🏨",
     layout="wide",
-    initial_sidebar_state="collapsed",
+    initial_sidebar_state="expanded",
 )
 
 st.title("Hotel Booking Analytics and Decision Support System")
-st.caption("Explore the booking data, then open a task tab to review its predictions and insights.")
+st.caption("Choose a section from the sidebar to explore booking data, predictions, and insights.")
 
-overview_tab, cancellation_tab, segmentation_tab, forecasting_tab = st.tabs(
+active_page = st.sidebar.radio(
+    "Navigate",
     ["Dataset Overview", "Cancellation risk", "Guest & booking segmentation", "Forecasting"],
-    key="hotel_dashboard_tab",
-    on_change="rerun",
+    key="hotel_dashboard_page",
 )
 
 
@@ -254,38 +254,36 @@ def render_overview() -> None:
             fig_stay.update_layout(height=350)
             st.plotly_chart(fig_stay, width="stretch")
 
-if overview_tab.open:
-    with overview_tab:
-        render_overview()
+if active_page == "Dataset Overview":
+    render_overview()
 
-if cancellation_tab.open:
-    with cancellation_tab:
+if active_page == "Cancellation risk":
 
-        cancellation_ui = BASE_DIR / "cancellation_prediction" / "cp_ui.py"
-        cancellation_dir = str(cancellation_ui.parent)
+    cancellation_ui = BASE_DIR / "cancellation_prediction" / "cp_ui.py"
+    cancellation_dir = str(cancellation_ui.parent)
 
-        if cancellation_ui.is_file():
-            if cancellation_dir not in sys.path:
-                sys.path.insert(0, cancellation_dir)
+    if cancellation_ui.is_file():
+        if cancellation_dir not in sys.path:
+            sys.path.insert(0, cancellation_dir)
 
-            runpy.run_path(
-                str(cancellation_ui),
-                run_name="cancellation_dashboard"
-            )
-        else:
-            st.error("Cancellation Prediction UI file not found.")
+        runpy.run_path(
+            str(cancellation_ui),
+            run_name="cancellation_dashboard"
+        )
+    else:
+        st.error("Cancellation Prediction UI file not found.")
 
-if segmentation_tab.open:
-    with segmentation_tab:
-        st.header("Guest & Booking Segmentation")
-        if SEGMENTATION_UI.is_file():
-            segmentation_dir = str(SEGMENTATION_UI.parent)
-            if segmentation_dir not in sys.path:
-                sys.path.append(segmentation_dir)
-            runpy.run_path(str(SEGMENTATION_UI), run_name="segmentation_dashboard")
-        else:
-            st.error("Segmentation dashboard file not found.")
 
-if forecasting_tab.open:
-    with forecasting_tab:
-        runpy.run_path(str(FORECAST_UI), run_name="forecast_ui")
+if active_page == "Guest & booking segmentation":
+    st.header("Guest & Booking Segmentation")
+    if SEGMENTATION_UI.is_file():
+        segmentation_dir = str(SEGMENTATION_UI.parent)
+        if segmentation_dir not in sys.path:
+            sys.path.append(segmentation_dir)
+        runpy.run_path(str(SEGMENTATION_UI), run_name="segmentation_dashboard")
+    else:
+        st.error("Segmentation dashboard file not found.")
+
+
+if active_page == "Forecasting":
+    runpy.run_path(str(FORECAST_UI), run_name="forecast_ui")
