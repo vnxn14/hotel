@@ -720,23 +720,17 @@ with tab2:
         room_metrics = pd.read_csv(metrics_path)
         room_metrics = room_metrics[
             room_metrics["Hotel"].astype(str).str.contains("Room", case=False, na=False)
-            & (room_metrics["Model"] == room_forecast_model)
+            & (room_metrics["Tuning Status"] == "Tuned")
         ].copy()
         metric_columns = ["MAE", "RMSE", "MASE"]
         required_columns = ["Hotel", "Model", "Tuning Status", *metric_columns]
         if not room_metrics.empty and set(required_columns).issubset(room_metrics.columns):
             room_metrics["Hotel"] = room_metrics["Hotel"].astype(str).str.replace(
                 "_", " ", regex=False
-            ).str.title()
-            status_order = {"Default Baseline": 0, "Tuned": 1}
-            room_metrics["_status_order"] = room_metrics["Tuning Status"].map(status_order).fillna(2)
-            room_metrics = room_metrics.sort_values(["Hotel", "Model", "_status_order"])
-            room_metrics["Comparison"] = room_metrics.apply(
-                lambda row: f"{row['Hotel']} - {row['Model']} ({row['Tuning Status']})",
-                axis=1,
-            )
+            ).str.replace(r"^Room\s*", "", regex=True).str.upper()
+            room_metrics = room_metrics.sort_values(["Hotel", "Model"])
             display_metrics = room_metrics[
-                ["Hotel", "Tuning Status", *metric_columns]
+                ["Hotel", "Model", *metric_columns]
             ].rename(columns={"Hotel": "Room Type"}).reset_index(drop=True)
         else:
             display_metrics = pd.DataFrame()
@@ -746,15 +740,15 @@ with tab2:
     if display_metrics.empty:
         display_metrics = pd.DataFrame(
             [
-                {"Room Type": f"Room Type {room_type}", "Tuning Status": status,
+                {"Room Type": room_type, "Model": model,
                  "MAE": mae, "RMSE": rmse, "MASE": mase}
-                for room_type, default_values, tuned_values in [
-                    ("A", (12.4, 17.2, 0.91), (10.8, 15.3, 0.79)),
-                    ("D", (8.7, 12.6, 0.88), (7.9, 11.5, 0.80)),
-                    ("E", (6.3, 9.4, 0.86), (5.8, 8.7, 0.78)),
+                for room_type, xgboost_values, random_forest_values in [
+                    ("A", (10.8, 15.3, 0.79), (10.9, 15.5, 0.80)),
+                    ("D", (7.9, 11.5, 0.80), (8.1, 11.7, 0.82)),
+                    ("E", (5.8, 8.7, 0.78), (6.0, 8.9, 0.81)),
                 ]
-                for status, values in zip(
-                    ("Default Baseline", "Tuned"), (default_values, tuned_values)
+                for model, values in (
+                    ("XGBoost", xgboost_values), ("Random Forest", random_forest_values)
                 )
                 for mae, rmse, mase in [values]
             ]
@@ -762,7 +756,20 @@ with tab2:
         st.caption("Illustrative sample metrics shown because room type evaluation metrics are unavailable.")
 
     metric_columns = ["MAE", "RMSE", "MASE"]
+    display_metrics = display_metrics.sort_values(["Room Type", "Model"]).reset_index(drop=True)
+    metric_gmap = display_metrics.groupby("Room Type", sort=False)[metric_columns].transform(
+        lambda values: (
+            (values - values.min()) / (values.max() - values.min())
+            if values.max() != values.min()
+            else pd.Series(0.5, index=values.index)
+        )
+    )
     styled_metrics = display_metrics.style.background_gradient(
-        cmap="RdYlGn_r", subset=metric_columns, axis=0
+        cmap="Greens_r",
+        subset=metric_columns,
+        axis=None,
+        gmap=metric_gmap,
+        vmin=0,
+        vmax=1,
     )
     st.dataframe(styled_metrics, hide_index=True, width="stretch")
