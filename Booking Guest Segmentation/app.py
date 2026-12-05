@@ -25,7 +25,9 @@ from sklearn.manifold import TSNE
 
 from evaluation.clustering_metrics import evaluate_clustering
 from evaluation.model_comparison import rank_models
-from models.clustering_themes import NOMINAL_FEATURES, SEGMENTS, explain_cluster, feature_label, profile_table
+from models.clustering_themes import (
+    NOMINAL_FEATURES, SEGMENTS, cluster_suggestion_context, explain_cluster, feature_label, profile_table,
+)
 from preprocessing.hotel_bookings import MISSING_CSV_VALUES, add_party_composition, prepare_segmentation_data
 
 try:
@@ -370,6 +372,9 @@ except (OSError, ValueError, TypeError, OverflowError) as exc:
     page = None
 
 
+suggestion_context = cluster_suggestion_context(st.session_state.processed_df) if page is not None else None
+
+
 if page == "Segmentation":
     segment = st.session_state.get("active_segment", "booking")
     booking_tab, guest_tab = st.columns(2)
@@ -540,7 +545,7 @@ if page == "Segmentation":
 
         st.markdown("#### Cluster Profile")
         for ordinal, (_, row) in enumerate(profiles.iterrows(), start=1):
-            description, action = explain_cluster(row, segment)
+            description, action = explain_cluster(row, segment, context=suggestion_context)
             with st.container(border=True):
                 st.markdown(f"**{ordinal:02d} \u00b7 {row['Cluster Name']}**")
                 card_left, card_right = st.columns([5, 1])
@@ -752,12 +757,12 @@ elif page == "Model Comparison & Reporting":
             profiles = result["profiles"]
             st.dataframe(profiles, use_container_width=True, hide_index=True)
             for _, row in profiles.iterrows():
-                description, action = explain_cluster(row, segment)
+                description, action = explain_cluster(row, segment, context=suggestion_context)
                 with st.container(border=True):
                     st.markdown(f"**{row['Cluster Name']} \u00b7 Cluster {int(row['Cluster'])} \u00b7 {row['Share (%)']}%**")
                     if description:
                         st.write(description)
-                    st.success(action)
+                    st.info(action)
 
     comparison = results
     if comparison:

@@ -241,8 +241,41 @@ def profile_table(
     return pd.DataFrame(rows)
 
 
-def explain_cluster(row: pd.Series, segment: str) -> tuple[str, str]:
-    spec = SEGMENTS[segment.lower()]
+@dataclass(frozen=True)
+class ClusterSuggestionContext:
+    overall_adr: float | None = None
+    least_booked_season: str | None = None
+    least_booked_season_share: float | None = None
+
+
+def cluster_suggestion_context(bookings: pd.DataFrame) -> ClusterSuggestionContext:
+    """Summarize the cleaned booking population used for the cluster profiles."""
+    overall_adr = None
+    if "adr" in bookings:
+        average = pd.to_numeric(bookings["adr"], errors="coerce").mean()
+        if pd.notna(average):
+            overall_adr = float(average)
+
+    if "arrival_season" in bookings:
+        seasons = bookings["arrival_season"]
+        counts = seasons[seasons.isin(("Spring", "Summer", "Autumn", "Winter"))].value_counts()
+        counts = counts[counts > 0]
+        if len(counts) > 1:
+            lowest = counts[counts == counts.min()]
+            if len(lowest) == 1:
+                return ClusterSuggestionContext(
+                    overall_adr, str(lowest.index[0]), 100 * int(lowest.iloc[0]) / len(bookings)
+                )
+
+    return ClusterSuggestionContext(overall_adr=overall_adr)
+
+
+def explain_cluster(
+    row: pd.Series, segment: str, *, context: ClusterSuggestionContext | None = None
+) -> tuple[str, str]:
+    segment = segment.lower()
+    spec = SEGMENTS[segment]
+    context = context or ClusterSuggestionContext()
     facts = []
     for column, (label, number_format, suffix) in PROFILE_FORMATS.items():
         value = row.get(column)
@@ -250,33 +283,88 @@ def explain_cluster(row: pd.Series, segment: str) -> tuple[str, str]:
             facts.append(f"{label} {value:{number_format}}{suffix}")
     for column in spec.profile_modes:
         value = row.get(f"Top {column}")
+        share = row.get(f"Top {column} Share (%)")
         if pd.notna(value):
-            facts.append(f"Top {feature_label(column).lower()} {value}")
+            detail = f"Top {feature_label(column).lower()} {value}"
+            if pd.notna(share):
+                detail += f" ({share:.1f}%)"
+            facts.append(detail)
 
-    selected = str(row.get("Selected Attributes", "")).split(", ")
-    evidence = []
+    selected = set(str(row.get("Selected Attributes", "")).split(", "))
+    lead = row.get("Median lead_time") if "lead_time" in selected else None
+    season = row.get("Top arrival_season") if "arrival_season" in selected else None
+    season_share = row.get("Top arrival_season Share (%)")
+    month = row.get("Top arrival_date_month")
+    month_share = row.get("Top arrival_date_month Share (%)")
+    has_arrival_month = pd.notna(month) and month != "Unknown"
+
+    opportunity = None
+    note = None
     actions = []
-    for col in selected:
-        avg, top = row.get(f"Avg {col}"), row.get(f"Top {col}")
-        if pd.notna(avg):
-            evidence.append(f"Average {feature_label(col)}: {avg:.2f}")
-        elif pd.notna(top):
-            evidence.append(f"{feature_label(col)}: {top} ({row.get(f'Top {col} Share (%)', 0):.1f}%)")
-    if "arrival_season" in selected and pd.notna(row.get("Top arrival_season")):
-        actions.append(f"Plan offers and staffing for {row['Top arrival_season']} arrivals.")
-    if "lead_time" in selected and pd.notna(row.get("Median lead_time")):
-        lead = row["Median lead_time"]
-        actions.append("Test advance-purchase campaigns." if lead >= 60 else "Test short-lead booking offers." if lead <= 7 else f"Schedule campaigns around the observed {lead:.0f}-day median booking lead time.")
-    if "party_composition" in selected and pd.notna(row.get("Top party_composition")):
-        party = row["Top party_composition"]
-        actions.append({"With Children": "Offer family rooms and child-friendly amenities.", "Solo Adult": "Test single-guest packages.", "Two Adults": "Test two-adult packages.", "Three or More Adults": "Offer group room configurations."}.get(party, "Match room configurations to party composition."))
-    if "total_stay_nights" in selected and pd.notna(row.get("Avg total_stay_nights")):
-        actions.append("Test weekly rates." if row["Avg total_stay_nights"] >= 7 else "Test packages matched to the observed stay length.")
-    if "adr" in selected and pd.notna(row.get("Avg adr")):
-        actions.append(f"Test room upgrades or value-added bundles around the observed ADR of {row['Avg adr']:.2f}.")
+    if (
+        segment == "booking" and pd.notna(season) and season == context.least_booked_season
+        and pd.notna(season_share) and season_share >= 50
+        and context.least_booked_season_share is not None
+    ):
+        opportunity = (
+            f"{season} has the smallest arrival share in the cleaned dataset "
+            f"({context.least_booked_season_share:.2f}% of bookings)."
+        )
+        if has_arrival_month and pd.notna(month_share):
+            opportunity += f" {month} is this cluster's most common arrival month ({month_share:.1f}%)."
+        target = f"{month} stays" if has_arrival_month else f"{season.lower()} stays"
+        campaign = f"Test a 10% early-booking offer for {target}."
+        if pd.notna(lead) and lead > 0:
+            campaign += f" Start outreach around the observed {lead:.0f}-day booking window."
+        actions.append(f"{campaign} Track booking conversion, ADR and cancellations.")
+        note = "The 10% discount is a suggested campaign test value."
+    elif pd.notna(lead) and lead >= 0:
+        if lead >= 60:
+            follow_up = "Schedule campaign messages early and promote advance-purchase packages."
+        elif lead <= 7:
+            follow_up = "Use short-notice offers and keep mobile booking easy."
+        else:
+            follow_up = "Time campaign messages around the typical booking window."
+        actions.append(f"Guests have a median lead time of {lead:.0f} days. {follow_up}")
+    elif pd.notna(season) and season != "Unknown":
+        actions.append(f"Plan promotions and staffing for {season.lower()} arrivals.")
+
+    party = row.get("Top party_composition") if "party_composition" in selected else None
+    if pd.notna(party):
+        party_actions = {
+            "With Children": "Offer family rooms, adjoining rooms and child-friendly packages.",
+            "Solo Adult": "Test single-guest packages with flexible arrival or checkout.",
+            "Two Adults": "Test two-adult packages with optional room upgrades or late checkout.",
+            "Three or More Adults": "Offer adjacent rooms and group booking options.",
+        }
+        if party in party_actions:
+            actions.append(party_actions[party])
+
+    stay = row.get("Avg total_stay_nights") if "total_stay_nights" in selected else None
+    if pd.notna(stay):
+        if stay >= 7:
+            actions.append(f"Test weekly rates for stays averaging {stay:.1f} nights.")
+        elif not actions:
+            actions.append(f"Test packages for stays of around {stay:.1f} nights.")
+
+    adr = row.get("Avg adr") if "adr" in selected else None
+    if pd.notna(adr):
+        baseline = context.overall_adr
+        if baseline is not None and adr != baseline:
+            price = f"This cluster averages {adr:.2f} per night versus {baseline:.2f} across cleaned bookings."
+            if adr < baseline:
+                actions.append(f"{price} Test value-added bundles and optional upgrades.")
+            else:
+                actions.append(f"{price} Promote premium add-ons and room upgrades.")
+        else:
+            actions.append(f"Test room upgrades or value-added bundles around the observed ADR of {adr:.2f}.")
+
     if not actions:
-        actions.append("Test targeted offers based on the selected attribute patterns above.")
-    actions.append("Track conversion, ADR and cancellations to evaluate the proposed actions.")
-    opportunity = "; ".join(evidence) or f"Segment represents {row['Share (%)']:.2f}% of records."
-    action = "**Opportunity:** " + opportunity + "\\n\\n**Staff Actions:**\\n\\n" + "\\n".join("- " + item for item in actions) + "\\n\\n**Note:** These are descriptive cluster insights and proposed tests, not proven causal effects or guaranteed outcomes."
-    return " · ".join(facts), action
+        actions.append(CLUSTER_RECOMMENDATIONS.get(row.get("Cluster Name"), spec.recommendation))
+    panel = []
+    if opportunity:
+        panel.append(f"**Opportunity**\n\n{opportunity}")
+    panel.append("**Staff actions**\n\n" + "\n".join(f"- {action}" for action in actions))
+    if note:
+        panel.append(f"**Note**\n\n{note}")
+    return " \u00b7 ".join(facts), "\n\n".join(panel)
