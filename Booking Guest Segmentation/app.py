@@ -702,36 +702,8 @@ elif page == "Model Comparison & Reporting":
     raw_data = st.session_state.raw_df
     processed_data = st.session_state.processed_df
 
+
     st.markdown("### Summary Report")
-    with st.container(border=True):
-        st.markdown("#### Dataset Overview")
-        overview = st.columns(4)
-        overview[0].metric("Imported Records", f"{len(raw_data):,}")
-        overview[1].metric("Processed Records", f"{len(processed_data):,}")
-        overview[2].metric("Remaining Missing Cells", f"{int(processed_data.isna().sum().sum()):,}")
-        overview[3].metric("Duplicate Rows", f"{int(processed_data.duplicated().sum()):,}")
-
-    with st.container(border=True):
-        st.markdown("#### Data Preprocessing Summary")
-        prep = st.session_state.get("preprocessing_report")
-        if prep:
-            p1, p2, p3, p4 = st.columns(4)
-            p1.metric("Original Records", f"{prep.get('original_rows', len(raw_data)):,}")
-            p2.metric("Processed Records", f"{prep.get('processed_rows', len(processed_data)):,}")
-            p3.metric("Remaining Missing", f"{prep.get('remaining_missing', int(processed_data.isna().sum().sum())):,}")
-            removed_rows = max(0, int(prep.get('original_rows', len(raw_data))) - int(prep.get('processed_rows', len(processed_data))))
-            p4.metric("Rows Removed", f"{removed_rows:,}")
-            actions = prep.get("actions", [])
-            if actions:
-                st.markdown("**Preprocessing Actions Applied**")
-                for action in actions:
-                    st.write(f"• {action}")
-            else:
-                st.caption("No optional preprocessing actions were applied.")
-        else:
-            st.info("No preprocessing report is available for this dataset.")
-
-    st.markdown("### Segmentation Summary")
     segment_results = st.session_state.get("segment_results", {})
     summary_cols = st.columns(2)
     for column, (segment, spec) in zip(summary_cols, SEGMENTS.items()):
