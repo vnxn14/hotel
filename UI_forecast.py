@@ -756,7 +756,7 @@ with tab2:
         room_metrics = pd.read_csv(metrics_path)
         room_metrics = room_metrics[
             room_metrics["Hotel"].astype(str).str.contains("Room", case=False, na=False)
-            & (room_metrics["Model"] == room_forecast_model)
+            & (room_metrics["Tuning Status"] == "Tuned")
         ].copy()
         metric_columns = ["MAE", "RMSE", "MASE"]
         required_columns = ["Hotel", "Model", "Tuning Status", *metric_columns]
@@ -772,7 +772,7 @@ with tab2:
                 axis=1,
             )
             display_metrics = room_metrics[
-                ["Hotel", "Tuning Status", *metric_columns]
+                ["Hotel", "Model", *metric_columns]
             ].rename(columns={"Hotel": "Room Type"}).reset_index(drop=True)
         else:
             display_metrics = pd.DataFrame()

@@ -229,7 +229,7 @@ print("\nTotal Features:" + str(len(categorical_features) + len(numerical_featur
 
 ### ------- MODEL-SPECIFIC PREPROCESSING ------- ###
 
-# Pipeline A: Logistic Regression + ANN
+# Pipeline A: Logistic Regression + FNN
 numerical_scaled = Pipeline([("imputer", SimpleImputer(strategy="median")),("scaler", StandardScaler())])
 categorical_encoded = Pipeline([
     ("imputer", SimpleImputer(strategy="constant",fill_value="Unknown")),
@@ -256,7 +256,7 @@ def prepare_catboost_data(data, numeric_fill_values):
     return result
 
 print("\nModel-Specific Preprocessors Created:")
-print("Pipeline A: Logistic Regression + ANN")
+print("Pipeline A: Logistic Regression + FNN")
 print("Pipeline B: Random Forest")
 print("Pipeline C: CatBoost")
 
@@ -265,7 +265,7 @@ print("Pipeline C: CatBoost")
 
 ### ------- TEST PREPROCESSING PIPELINES ------ ###
 
-# Logistic Regression + ANN
+# Logistic Regression + FNN
 X_train_scaled = preprocessor_lr_ann.fit_transform(X_train)
 X_val_scaled = preprocessor_lr_ann.transform(X_val)
 
@@ -280,8 +280,8 @@ X_val_catboost = prepare_catboost_data(X_val, numeric_fill_values)
 
 print("\nPreprocessing Test Results")
 
-print("LR / ANN Training Shape:", X_train_scaled.shape)
-print("LR / ANN Validation Shape:", X_val_scaled.shape)
+print("LR / FNN Training Shape:", X_train_scaled.shape)
+print("LR / FNN Validation Shape:", X_val_scaled.shape)
 
 print("Random Forest Training Shape:", X_train_rf.shape)
 print("Random Forest Validation Shape:", X_val_rf.shape)
