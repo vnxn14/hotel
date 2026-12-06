@@ -1,13 +1,13 @@
-key,model,status,MAE,configuration
-all,SARIMAX,Default,32.934,"order=(1, 0, 0), seasonal_order=(0, 0, 0, 0)"
-all,SARIMAX,Tuned,31.536,"order=(1, 0, 1), seasonal_order=(0, 1, 1, 7)"
-all,Prophet,Default,24.352,"changepoint_prior_scale=0.05, seasonality_prior_scale=10.0"
-all,Prophet,Tuned,22.793,"{'changepoint_prior_scale': 0.3, 'seasonality_prior_scale': 10.0, 'holidays_prior_scale': 10.0, 'changepoint_range': 0.8, 'yearly_seasonality': False}"
-city,SARIMAX,Default,23.393,"order=(1, 0, 0), seasonal_order=(0, 0, 0, 0)"
-city,SARIMAX,Tuned,20.411,"order=(2, 0, 2), seasonal_order=(0, 1, 1, 7)"
-city,Prophet,Default,20.086,"changepoint_prior_scale=0.05, seasonality_prior_scale=10.0"
-city,Prophet,Tuned,17.32,"{'changepoint_prior_scale': 0.3, 'seasonality_prior_scale': 10.0, 'holidays_prior_scale': 10.0, 'changepoint_range': 0.8, 'yearly_seasonality': False}"
-resort,SARIMAX,Default,19.756,"order=(1, 0, 0), seasonal_order=(0, 0, 0, 0)"
-resort,SARIMAX,Tuned,18.488,"order=(2, 0, 2), seasonal_order=(1, 1, 1, 7)"
-resort,Prophet,Default,13.636,"changepoint_prior_scale=0.05, seasonality_prior_scale=10.0"
-resort,Prophet,Tuned,12.948,"{'changepoint_prior_scale': 0.3, 'seasonality_prior_scale': 10.0, 'holidays_prior_scale': 10.0, 'changepoint_range': 0.8, 'yearly_seasonality': False}"
+key,model,status,MAE,configuration,RMSE,MASE
+all,SARIMAX,Default,33.424,"order=(1, 0, 0), seasonal_order=(0, 0, 0, 0)",42.201,0.583
+all,SARIMAX,Tuned,31.476,"order=(1, 0, 1), seasonal_order=(0, 1, 1, 7)",39.371,0.549
+all,Prophet,Default,24.296,"changepoint_prior_scale=0.05, seasonality_prior_scale=10.0",31.548,0.425
+all,Prophet,Tuned,22.84,"{'changepoint_prior_scale': 0.3, 'seasonality_prior_scale': 10.0, 'holidays_prior_scale': 10.0, 'changepoint_range': 0.8, 'yearly_seasonality': False}",29.381,0.4
+city,SARIMAX,Default,23.309,"order=(1, 0, 0), seasonal_order=(0, 0, 0, 0)",29.825,0.493
+city,SARIMAX,Tuned,20.26,"order=(2, 0, 2), seasonal_order=(0, 1, 1, 7)",26.912,0.428
+city,Prophet,Default,20.208,"changepoint_prior_scale=0.05, seasonality_prior_scale=10.0",25.435,0.429
+city,Prophet,Tuned,17.237,"{'changepoint_prior_scale': 0.3, 'seasonality_prior_scale': 10.0, 'holidays_prior_scale': 10.0, 'changepoint_range': 0.8, 'yearly_seasonality': False}",22.76,0.366
+resort,SARIMAX,Default,19.797,"order=(1, 0, 0), seasonal_order=(0, 0, 0, 0)",22.862,0.861
+resort,SARIMAX,Tuned,18.591,"order=(2, 0, 2), seasonal_order=(1, 1, 1, 7)",21.957,0.809
+resort,Prophet,Default,13.618,"changepoint_prior_scale=0.05, seasonality_prior_scale=10.0",15.889,0.591
+resort,Prophet,Tuned,12.983,"{'changepoint_prior_scale': 0.3, 'seasonality_prior_scale': 10.0, 'holidays_prior_scale': 10.0, 'changepoint_range': 0.8, 'yearly_seasonality': False}",15.425,0.563
