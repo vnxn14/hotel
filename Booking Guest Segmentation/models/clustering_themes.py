@@ -168,11 +168,42 @@ GUEST_PARTY_NAMES = {
 }
 
 
+def distinguishing_features(stats, references):
+    differences = []
+    for column, reference in references.items():
+        label = feature_label(column)
+        if isinstance(reference, tuple):
+            average, deviation = reference
+            value = stats.get(f"Avg {column}")
+            if pd.notna(value) and deviation > 0 and value != average:
+                direction = "Higher" if value > average else "Lower"
+                detail = f"{label} averages {value:.2f} versus {average:.2f} overall"
+                differences.append((abs(value - average) / deviation, f"{direction} {label}", detail))
+        else:
+            category = stats.get(f"Top {column}")
+            observed = stats.get(f"Top {column} Share (%)")
+            overall = reference.get(category, 0)
+            if observed is not None and observed > overall:
+                detail = f"{label} {category} accounts for {observed:.1f}% versus {overall:.1f}% overall"
+                differences.append(((observed - overall) / 50, f"{category} {label}", detail))
+    return sorted(differences, key=lambda item: -item[0])[:2]
+
+
+
 def profile_table(
     clustered: pd.DataFrame, segment: str, *, attributes: list[str] | tuple[str, ...] = ()
 ) -> pd.DataFrame:
     segment = segment.lower()
     spec = SEGMENTS[segment]
+    references = {}
+    for column in attributes:
+        if column not in clustered:
+            continue
+        values = clustered[column]
+        if pd.api.types.is_numeric_dtype(values) and column not in NOMINAL_FEATURES:
+            references[column] = (values.mean(), values.std(ddof=0))
+        else:
+            references[column] = 100 * values.astype(str).value_counts() / len(clustered)
     rows = []
     for cluster_id, group in clustered.groupby("cluster"):
         stats = {}
@@ -210,7 +241,7 @@ def profile_table(
             if column not in group:
                 continue
             if pd.api.types.is_numeric_dtype(group[column]) and column not in NOMINAL_FEATURES:
-                stats.setdefault(f"Avg {column}", round(float(group[column].mean()), 4))
+                stats.setdefault(f"Avg {column}", round(group[column].mean(), 4) if group[column].notna().any() else float("nan"))
             else:
                 counts = group[column].value_counts()
                 if not counts.empty:
@@ -230,15 +261,23 @@ def profile_table(
             and party in GUEST_PARTY_NAMES and stats.get("Top party_composition Share (%)", 0) >= 90
         ):
             name = GUEST_PARTY_NAMES[party]
+        differences = distinguishing_features(stats, references)
         rows.append({
             "Cluster": int(cluster_id),
             "Cluster Name": name,
             "Bookings": len(group),
             "Share (%)": round(100 * len(group) / len(clustered), 2),
             "Selected Attributes": ", ".join(attributes),
+            "Distinguishing Characteristics": " · ".join(item[2] for item in differences),
+            "_Name Detail": differences[0][1] if differences else "",
             **stats,
         })
-    return pd.DataFrame(rows)
+    profiles = pd.DataFrame(rows)
+    if profiles.empty:
+        return profiles
+    repeated = profiles["Cluster Name"].duplicated(keep=False) & profiles["_Name Detail"].ne("")
+    profiles.loc[repeated, "Cluster Name"] += " · " + profiles.loc[repeated, "_Name Detail"]
+    return profiles.drop(columns="_Name Detail")
 
 
 @dataclass(frozen=True)
@@ -360,7 +399,8 @@ def explain_cluster(
             actions.append(f"Test room upgrades or value-added bundles around the observed ADR of {adr:.2f}.")
 
     if not actions:
-        actions.append(CLUSTER_RECOMMENDATIONS.get(row.get("Cluster Name"), spec.recommendation))
+        name = str(row.get("Cluster Name")).split(" · ", maxsplit=1)[0]
+        actions.append(CLUSTER_RECOMMENDATIONS.get(name, spec.recommendation))
     panel = []
     if opportunity:
         panel.append(f"**Opportunity**\n\n{opportunity}")
