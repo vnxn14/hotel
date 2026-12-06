@@ -89,7 +89,6 @@ def render_overview() -> None:
                 font_color="#1f2937", height=340,
             )
             st.plotly_chart(fig_heat, width="stretch")
-            st.caption("Darker cells indicate more arrival records across the full date range.")
 
         st.divider()
         st.subheader("Explore the data behind each task")
