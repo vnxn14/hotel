@@ -405,10 +405,7 @@ def tune_prophet(
         "model": "Prophet", "trial": 0, "Train Loss": default_train_mae,
         "Validation Loss": default_mae, "configuration": "Default parameter configuration",
     }]
-    # Keep yearly seasonality disabled: the expanding folds have less than two
-    # years of training history, so yearly terms are not reliably identified.
-    # Vary trend flexibility, seasonal and holiday regularization, and the
-    # portion of history where Prophet may place changepoints.
+
     candidates = [
         {**default_configuration, "changepoint_prior_scale": cp, "seasonality_prior_scale": sp}
         for cp, sp in ((0.001, 1.0), (0.005, 10.0), (0.01, 1.0),
