@@ -544,11 +544,6 @@ with demand_tab:
                 st.info("Loss curve is not available yet. Run forecast_classical.py to create tuning_loss_curves.csv.")
 
         st.markdown("### Default vs Tuned Model Performance")
-        st.caption(
-            "Lower is better; green cells mark the better result for each metric. "
-            "Random Forest and XGBoost use held-out test metrics. SARIMAX and Prophet "
-            "use the average of two walk-forward validation folds."
-        )
 
         metric_columns = ["MAE", "RMSE", "MASE"]
         comparison_tables = {}
@@ -673,11 +668,17 @@ with demand_tab:
             st.markdown("**SARIMAX optimal parameters**")
             sarimax_line = next(
                 (line for line in data["classical_diagnostics"].splitlines()
-                 if line.startswith(f"[{hotel_key}] SARIMAX tuned")),
+                 if line.startswith((
+                     f"[{hotel_key}] SARIMAX tuned",
+                     f"[{hotel_key}] SARIMAX evaluated",
+                 ))),
                 None,
             )
             if sarimax_line:
-                selected_orders = sarimax_line.split(": ", 1)[-1].split("; validation", 1)[0]
+                if "; selected " in sarimax_line:
+                    selected_orders = sarimax_line.split("; selected ", 1)[1].split("; validation", 1)[0]
+                else:
+                    selected_orders = sarimax_line.split(": ", 1)[-1].split("; validation", 1)[0]
                 validation_summary = sarimax_line.split("; validation ", 1)[-1]
                 try:
                     order, seasonal_order = [
@@ -703,11 +704,17 @@ with demand_tab:
             st.markdown("**Prophet optimal parameters**")
             prophet_line = next(
                 (line for line in data["classical_diagnostics"].splitlines()
-                 if line.startswith(f"[{hotel_key}] Prophet tuned")),
+                 if line.startswith((
+                     f"[{hotel_key}] Prophet tuned",
+                     f"[{hotel_key}] Prophet evaluated",
+                 ))),
                 None,
             )
             if prophet_line:
-                selected_params = prophet_line.split("MAE: ", 1)[-1].split("; validation", 1)[0]
+                if " evaluated " in prophet_line:
+                    selected_params = prophet_line.split("; ", 1)[1].split("; validation", 1)[0]
+                else:
+                    selected_params = prophet_line.split("MAE: ", 1)[-1].split("; validation", 1)[0]
                 validation_mae = prophet_line.split("; validation MAE ", 1)[-1]
                 try:
                     prophet_params = ast.literal_eval(selected_params)

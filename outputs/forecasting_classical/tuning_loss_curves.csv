@@ -6,6 +6,20 @@ SARIMAX,3,40.929,32.541,"order=(2, 0, 2), seasonal_order=(1, 1, 1, 7)",all
 SARIMAX,4,40.748,34.535,"order=(2, 0, 2), seasonal_order=(0, 1, 1, 7)",all
 SARIMAX,5,40.348,31.849,"order=(1, 1, 1), seasonal_order=(1, 1, 1, 7)",all
 SARIMAX,6,40.373,32.003,"order=(1, 1, 1), seasonal_order=(0, 1, 1, 7)",all
+SARIMAX,7,41.68,34.041,"order=(1, 1, 0), seasonal_order=(0, 1, 2, 7)",all
+SARIMAX,8,42.35,41.608,"order=(1, 0, 1), seasonal_order=(0, 1, 0, 7)",all
+SARIMAX,9,39.99,32.258,"order=(1, 0, 0), seasonal_order=(0, 1, 1, 7)",all
+SARIMAX,10,42.456,38.906,"order=(1, 1, 1), seasonal_order=(1, 1, 0, 7)",all
+SARIMAX,11,41.38,34.758,"order=(1, 0, 2), seasonal_order=(1, 1, 2, 7)",all
+SARIMAX,12,41.762,37.991,"order=(1, 0, 2), seasonal_order=(1, 1, 0, 7)",all
+SARIMAX,13,41.443,33.515,"order=(1, 0, 2), seasonal_order=(0, 1, 2, 7)",all
+SARIMAX,14,40.186,34.333,"order=(1, 0, 1), seasonal_order=(0, 1, 2, 7)",all
+SARIMAX,15,40.963,33.775,"order=(3, 0, 1), seasonal_order=(0, 1, 2, 7)",all
+SARIMAX,16,39.826,33.635,"order=(1, 0, 1), seasonal_order=(0, 0, 0, 0)",all
+SARIMAX,17,41.82,33.956,"order=(1, 1, 0), seasonal_order=(1, 1, 2, 7)",all
+SARIMAX,18,41.649,36.563,"order=(2, 1, 1), seasonal_order=(1, 1, 1, 7)",all
+SARIMAX,19,41.273,33.887,"order=(2, 0, 2), seasonal_order=(0, 1, 2, 7)",all
+SARIMAX,20,39.97,34.582,"order=(1, 0, 0), seasonal_order=(1, 1, 2, 7)",all
 Prophet,0,38.29,24.352,Default parameter configuration,all
 Prophet,1,39.653,24.814,"changepoint_prior_scale=0.001, seasonality_prior_scale=1.0, holidays_prior_scale=10.0, changepoint_range=0.8, yearly_seasonality=False",all
 Prophet,2,39.267,23.812,"changepoint_prior_scale=0.005, seasonality_prior_scale=10.0, holidays_prior_scale=10.0, changepoint_range=0.8, yearly_seasonality=False",all
@@ -19,6 +33,14 @@ Prophet,9,38.315,24.341,"changepoint_prior_scale=0.05, seasonality_prior_scale=1
 Prophet,10,38.292,24.565,"changepoint_prior_scale=0.05, seasonality_prior_scale=10.0, holidays_prior_scale=5.0, changepoint_range=0.8, yearly_seasonality=False",all
 Prophet,11,38.279,24.279,"changepoint_prior_scale=0.05, seasonality_prior_scale=10.0, holidays_prior_scale=10.0, changepoint_range=0.9, yearly_seasonality=False",all
 Prophet,12,38.324,24.276,"changepoint_prior_scale=0.05, seasonality_prior_scale=10.0, holidays_prior_scale=10.0, changepoint_range=0.95, yearly_seasonality=False",all
+Prophet,13,39.378,23.64,"changepoint_prior_scale=0.005, seasonality_prior_scale=1.0, holidays_prior_scale=0.1, changepoint_range=0.95, yearly_seasonality=False",all
+Prophet,14,39.073,25.494,"changepoint_prior_scale=0.001, seasonality_prior_scale=0.1, holidays_prior_scale=5.0, changepoint_range=0.85, yearly_seasonality=False",all
+Prophet,15,38.273,24.555,"changepoint_prior_scale=0.03, seasonality_prior_scale=1.0, holidays_prior_scale=10.0, changepoint_range=0.85, yearly_seasonality=False",all
+Prophet,16,38.399,25.324,"changepoint_prior_scale=0.03, seasonality_prior_scale=0.01, holidays_prior_scale=10.0, changepoint_range=0.9, yearly_seasonality=False",all
+Prophet,17,38.889,24.288,"changepoint_prior_scale=0.01, seasonality_prior_scale=10.0, holidays_prior_scale=1.0, changepoint_range=0.95, yearly_seasonality=False",all
+Prophet,18,39.245,23.236,"changepoint_prior_scale=0.005, seasonality_prior_scale=5.0, holidays_prior_scale=10.0, changepoint_range=0.95, yearly_seasonality=False",all
+Prophet,19,39.258,23.447,"changepoint_prior_scale=0.005, seasonality_prior_scale=0.1, holidays_prior_scale=5.0, changepoint_range=0.85, yearly_seasonality=False",all
+Prophet,20,37.569,25.182,"changepoint_prior_scale=0.5, seasonality_prior_scale=0.01, holidays_prior_scale=5.0, changepoint_range=0.95, yearly_seasonality=False",all
 SARIMAX,0,33.028,23.393,Default parameter configuration,city
 SARIMAX,1,33.558,23.427,"order=(1, 0, 1), seasonal_order=(1, 1, 1, 7)",city
 SARIMAX,2,33.918,22.539,"order=(1, 0, 1), seasonal_order=(0, 1, 1, 7)",city
@@ -26,6 +48,20 @@ SARIMAX,3,33.58,23.025,"order=(2, 0, 2), seasonal_order=(1, 1, 1, 7)",city
 SARIMAX,4,33.91,20.411,"order=(2, 0, 2), seasonal_order=(0, 1, 1, 7)",city
 SARIMAX,5,35.34,23.549,"order=(1, 1, 1), seasonal_order=(1, 1, 1, 7)",city
 SARIMAX,6,35.496,24.898,"order=(1, 1, 1), seasonal_order=(0, 1, 1, 7)",city
+SARIMAX,7,35.096,23.681,"order=(1, 1, 0), seasonal_order=(0, 1, 2, 7)",city
+SARIMAX,8,34.868,29.592,"order=(1, 0, 1), seasonal_order=(0, 1, 0, 7)",city
+SARIMAX,9,33.318,23.578,"order=(1, 0, 0), seasonal_order=(0, 1, 1, 7)",city
+SARIMAX,10,36.152,27.406,"order=(1, 1, 1), seasonal_order=(1, 1, 0, 7)",city
+SARIMAX,11,34.759,24.016,"order=(1, 0, 2), seasonal_order=(1, 1, 2, 7)",city
+SARIMAX,12,34.941,28.127,"order=(1, 0, 2), seasonal_order=(1, 1, 0, 7)",city
+SARIMAX,13,34.867,24.378,"order=(1, 0, 2), seasonal_order=(0, 1, 2, 7)",city
+SARIMAX,14,33.67,24.604,"order=(1, 0, 1), seasonal_order=(0, 1, 2, 7)",city
+SARIMAX,15,33.764,24.215,"order=(3, 0, 1), seasonal_order=(0, 1, 2, 7)",city
+SARIMAX,16,33.035,23.343,"order=(1, 0, 1), seasonal_order=(0, 0, 0, 0)",city
+SARIMAX,17,35.296,24.788,"order=(1, 1, 0), seasonal_order=(1, 1, 2, 7)",city
+SARIMAX,18,34.209,23.102,"order=(2, 1, 1), seasonal_order=(1, 1, 1, 7)",city
+SARIMAX,19,34.712,24.423,"order=(2, 0, 2), seasonal_order=(0, 1, 2, 7)",city
+SARIMAX,20,33.57,24.262,"order=(1, 0, 0), seasonal_order=(1, 1, 2, 7)",city
 Prophet,0,31.718,20.086,Default parameter configuration,city
 Prophet,1,32.543,19.213,"changepoint_prior_scale=0.001, seasonality_prior_scale=1.0, holidays_prior_scale=10.0, changepoint_range=0.8, yearly_seasonality=False",city
 Prophet,2,32.546,17.715,"changepoint_prior_scale=0.005, seasonality_prior_scale=10.0, holidays_prior_scale=10.0, changepoint_range=0.8, yearly_seasonality=False",city
@@ -39,6 +75,14 @@ Prophet,9,31.723,19.867,"changepoint_prior_scale=0.05, seasonality_prior_scale=1
 Prophet,10,31.687,19.932,"changepoint_prior_scale=0.05, seasonality_prior_scale=10.0, holidays_prior_scale=5.0, changepoint_range=0.8, yearly_seasonality=False",city
 Prophet,11,31.741,20.037,"changepoint_prior_scale=0.05, seasonality_prior_scale=10.0, holidays_prior_scale=10.0, changepoint_range=0.9, yearly_seasonality=False",city
 Prophet,12,31.721,20.059,"changepoint_prior_scale=0.05, seasonality_prior_scale=10.0, holidays_prior_scale=10.0, changepoint_range=0.95, yearly_seasonality=False",city
+Prophet,13,32.505,17.945,"changepoint_prior_scale=0.005, seasonality_prior_scale=1.0, holidays_prior_scale=0.1, changepoint_range=0.95, yearly_seasonality=False",city
+Prophet,14,32.514,18.824,"changepoint_prior_scale=0.001, seasonality_prior_scale=0.1, holidays_prior_scale=5.0, changepoint_range=0.85, yearly_seasonality=False",city
+Prophet,15,31.761,19.932,"changepoint_prior_scale=0.03, seasonality_prior_scale=1.0, holidays_prior_scale=10.0, changepoint_range=0.85, yearly_seasonality=False",city
+Prophet,16,31.836,20.038,"changepoint_prior_scale=0.03, seasonality_prior_scale=0.01, holidays_prior_scale=10.0, changepoint_range=0.9, yearly_seasonality=False",city
+Prophet,17,32.299,19.653,"changepoint_prior_scale=0.01, seasonality_prior_scale=10.0, holidays_prior_scale=1.0, changepoint_range=0.95, yearly_seasonality=False",city
+Prophet,18,32.417,17.824,"changepoint_prior_scale=0.005, seasonality_prior_scale=5.0, holidays_prior_scale=10.0, changepoint_range=0.95, yearly_seasonality=False",city
+Prophet,19,32.592,17.938,"changepoint_prior_scale=0.005, seasonality_prior_scale=0.1, holidays_prior_scale=5.0, changepoint_range=0.85, yearly_seasonality=False",city
+Prophet,20,31.212,18.587,"changepoint_prior_scale=0.5, seasonality_prior_scale=0.01, holidays_prior_scale=5.0, changepoint_range=0.95, yearly_seasonality=False",city
 SARIMAX,0,16.05,19.756,Default parameter configuration,resort
 SARIMAX,1,16.062,19.563,"order=(1, 0, 1), seasonal_order=(1, 1, 1, 7)",resort
 SARIMAX,2,16.008,18.931,"order=(1, 0, 1), seasonal_order=(0, 1, 1, 7)",resort
@@ -46,6 +90,20 @@ SARIMAX,3,16.069,18.488,"order=(2, 0, 2), seasonal_order=(1, 1, 1, 7)",resort
 SARIMAX,4,16.073,18.596,"order=(2, 0, 2), seasonal_order=(0, 1, 1, 7)",resort
 SARIMAX,5,16.035,18.628,"order=(1, 1, 1), seasonal_order=(1, 1, 1, 7)",resort
 SARIMAX,6,15.979,18.648,"order=(1, 1, 1), seasonal_order=(0, 1, 1, 7)",resort
+SARIMAX,7,17.009,19.019,"order=(1, 1, 0), seasonal_order=(0, 1, 2, 7)",resort
+SARIMAX,8,17.98,23.006,"order=(1, 0, 1), seasonal_order=(0, 1, 0, 7)",resort
+SARIMAX,9,15.927,18.409,"order=(1, 0, 0), seasonal_order=(0, 1, 1, 7)",resort
+SARIMAX,10,17.037,20.732,"order=(1, 1, 1), seasonal_order=(1, 1, 0, 7)",resort
+SARIMAX,11,16.001,18.48,"order=(1, 0, 2), seasonal_order=(1, 1, 2, 7)",resort
+SARIMAX,12,17.205,20.644,"order=(1, 0, 2), seasonal_order=(1, 1, 0, 7)",resort
+SARIMAX,13,16.014,18.327,"order=(1, 0, 2), seasonal_order=(0, 1, 2, 7)",resort
+SARIMAX,14,16.078,18.395,"order=(1, 0, 1), seasonal_order=(0, 1, 2, 7)",resort
+SARIMAX,15,16.102,18.281,"order=(3, 0, 1), seasonal_order=(0, 1, 2, 7)",resort
+SARIMAX,16,16.106,19.438,"order=(1, 0, 1), seasonal_order=(0, 0, 0, 0)",resort
+SARIMAX,17,17.036,18.914,"order=(1, 1, 0), seasonal_order=(1, 1, 2, 7)",resort
+SARIMAX,18,16.016,18.492,"order=(2, 1, 1), seasonal_order=(1, 1, 1, 7)",resort
+SARIMAX,19,16.104,18.519,"order=(2, 0, 2), seasonal_order=(0, 1, 2, 7)",resort
+SARIMAX,20,16.097,18.571,"order=(1, 0, 0), seasonal_order=(1, 1, 2, 7)",resort
 Prophet,0,15.325,13.636,Default parameter configuration,resort
 Prophet,1,15.622,14.423,"changepoint_prior_scale=0.001, seasonality_prior_scale=1.0, holidays_prior_scale=10.0, changepoint_range=0.8, yearly_seasonality=False",resort
 Prophet,2,15.49,13.849,"changepoint_prior_scale=0.005, seasonality_prior_scale=10.0, holidays_prior_scale=10.0, changepoint_range=0.8, yearly_seasonality=False",resort
@@ -59,3 +117,11 @@ Prophet,9,15.326,13.598,"changepoint_prior_scale=0.05, seasonality_prior_scale=1
 Prophet,10,15.321,13.599,"changepoint_prior_scale=0.05, seasonality_prior_scale=10.0, holidays_prior_scale=5.0, changepoint_range=0.8, yearly_seasonality=False",resort
 Prophet,11,15.315,13.563,"changepoint_prior_scale=0.05, seasonality_prior_scale=10.0, holidays_prior_scale=10.0, changepoint_range=0.9, yearly_seasonality=False",resort
 Prophet,12,15.319,13.513,"changepoint_prior_scale=0.05, seasonality_prior_scale=10.0, holidays_prior_scale=10.0, changepoint_range=0.95, yearly_seasonality=False",resort
+Prophet,13,15.506,13.854,"changepoint_prior_scale=0.005, seasonality_prior_scale=1.0, holidays_prior_scale=0.1, changepoint_range=0.95, yearly_seasonality=False",resort
+Prophet,14,15.48,13.516,"changepoint_prior_scale=0.001, seasonality_prior_scale=0.1, holidays_prior_scale=5.0, changepoint_range=0.85, yearly_seasonality=False",resort
+Prophet,15,15.439,13.555,"changepoint_prior_scale=0.03, seasonality_prior_scale=1.0, holidays_prior_scale=10.0, changepoint_range=0.85, yearly_seasonality=False",resort
+Prophet,16,15.47,13.803,"changepoint_prior_scale=0.03, seasonality_prior_scale=0.01, holidays_prior_scale=10.0, changepoint_range=0.9, yearly_seasonality=False",resort
+Prophet,17,15.451,13.542,"changepoint_prior_scale=0.01, seasonality_prior_scale=10.0, holidays_prior_scale=1.0, changepoint_range=0.95, yearly_seasonality=False",resort
+Prophet,18,15.517,13.833,"changepoint_prior_scale=0.005, seasonality_prior_scale=5.0, holidays_prior_scale=10.0, changepoint_range=0.95, yearly_seasonality=False",resort
+Prophet,19,15.493,13.78,"changepoint_prior_scale=0.005, seasonality_prior_scale=0.1, holidays_prior_scale=5.0, changepoint_range=0.85, yearly_seasonality=False",resort
+Prophet,20,15.1,14.263,"changepoint_prior_scale=0.5, seasonality_prior_scale=0.01, holidays_prior_scale=5.0, changepoint_range=0.95, yearly_seasonality=False",resort
