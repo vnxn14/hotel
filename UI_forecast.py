@@ -1,5 +1,6 @@
 import ast
 import json
+import math
 import os
 from pathlib import Path
 import pandas as pd
@@ -20,6 +21,21 @@ if __name__ == "__main__":
 BASE_DIR = Path(__file__).resolve().parent
 PROCESSED_DIR = BASE_DIR / "processed_data"
 CLASSICAL_DIR = BASE_DIR / "outputs" / "forecasting_classical"
+
+
+def best_params_path(model_key: str, selected_series: str) -> Path:
+    """Resolve tuned parameters for the currently selected hotel or room series."""
+    series_key = str(selected_series).strip().replace(" ", "_")
+    candidates = [series_key]
+    if series_key.lower().startswith("room_") and len(series_key) > len("room_"):
+        candidates.append(f"room_{series_key[-1].upper()}")
+    candidates.append(series_key.lower())
+
+    for candidate in dict.fromkeys(candidates):
+        path = PROCESSED_DIR / f"best_params_{model_key}_{candidate}.json"
+        if path.is_file():
+            return path
+    return PROCESSED_DIR / f"best_params_{model_key}_{series_key}.json"
 
 # ==========================================
 # 2. DATA LOADING & CACHING
@@ -293,7 +309,57 @@ with demand_tab:
         st.plotly_chart(fig_forecast, width="stretch")
         st.subheader("Staff Planning")
         st.caption("Front desk: 1 per 600 bookings; housekeeping: 1 per 75 room-nights.")
-        st.dataframe(data["staffing_plan"], hide_index=True, width="stretch")
+        staffing_models = (
+            list(model_col_map)
+            if model_choice == "All Models"
+            else [model_choice]
+        )
+        staffing_plan_frames = []
+        for staffing_model in staffing_models:
+            prediction_column = model_col_map[staffing_model]
+            if prediction_column not in pred_weekly.columns:
+                continue
+
+            weekly_staffing = pred_weekly[
+                ["Date", prediction_column, "y_room_nights"]
+            ].head(4).copy()
+            weekly_staffing = weekly_staffing.rename(
+                columns={
+                    prediction_column: "Forecast_Bookings",
+                    "y_room_nights": "Forecast_Room_Nights",
+                }
+            )
+            weekly_staffing["Week"] = [
+                f"Week {week_number}"
+                for week_number in range(1, len(weekly_staffing) + 1)
+            ]
+            weekly_staffing["Front_Desk"] = weekly_staffing[
+                "Forecast_Bookings"
+            ].apply(lambda value: math.ceil(value / 600) if pd.notna(value) else 0)
+            weekly_staffing["Housekeeping"] = weekly_staffing[
+                "Forecast_Room_Nights"
+            ].apply(lambda value: math.ceil(value / 75) if pd.notna(value) else 0)
+            weekly_staffing.insert(0, "Model", staffing_model)
+            staffing_plan_frames.append(
+                weekly_staffing[
+                    [
+                        "Model",
+                        "Week",
+                        "Forecast_Bookings",
+                        "Front_Desk",
+                        "Housekeeping",
+                    ]
+                ]
+            )
+
+        if staffing_plan_frames:
+            staffing_plan = pd.concat(staffing_plan_frames, ignore_index=True)
+            staffing_plan["Forecast_Bookings"] = staffing_plan[
+                "Forecast_Bookings"
+            ].round().astype("Int64")
+            st.dataframe(staffing_plan, hide_index=True, width="stretch")
+        else:
+            st.info("Staff planning is not available for the selected model and hotel.")
     elif view_choice == "Models":
         st.title("Models")
         st.markdown("### Model Comparison")
@@ -567,7 +633,7 @@ with demand_tab:
             (tuning_top_left, tuning_top_right), ("XGBoost", "Random Forest"), ("xgb", "rf")
         ):
             with column:
-                params_path = PROCESSED_DIR / f"best_params_{model_key}_{hotel_key}.json"
+                params_path = best_params_path(model_key, hotel_key)
                 st.markdown(f"**{model_label} optimal parameters**")
                 if params_path.is_file():
                     try:
@@ -585,7 +651,12 @@ with demand_tab:
                             columns=["Hyperparameter", "Optimal Tuned Value"],
                         )
                         params_table["Optimal Tuned Value"] = params_table["Optimal Tuned Value"].astype(str)
-                        st.dataframe(params_table, hide_index=True, width="stretch")
+                        st.dataframe(
+                            params_table,
+                            hide_index=True,
+                            width="stretch",
+                            key=f"hotel_params_{model_key}_{hotel_key}",
+                        )
                     except (OSError, json.JSONDecodeError, AttributeError) as exc:
                         st.info(f"(Model not yet tuned): could not read parameter file ({exc}).")
                 else:
@@ -1156,13 +1227,7 @@ with room_tab:
             ("xgb", "rf"),
         ):
             with column:
-                params_path = PROCESSED_DIR / (
-                    f"best_params_{model_key}_{room_file_key}.json"
-                )
-                if not params_path.is_file():
-                    params_path = PROCESSED_DIR / (
-                        f"best_params_{model_key}_{room_file_key_upper}.json"
-                    )
+                params_path = best_params_path(model_key, room_key)
                 st.markdown(f"**{model_label} optimal parameters**")
                 if params_path.is_file():
                     try:
@@ -1183,7 +1248,12 @@ with room_tab:
                         params_table["Optimal Tuned Value"] = (
                             params_table["Optimal Tuned Value"].astype(str)
                         )
-                        st.dataframe(params_table, hide_index=True, width="stretch")
+                        st.dataframe(
+                            params_table,
+                            hide_index=True,
+                            width="stretch",
+                            key=f"room_params_{model_key}_{room_key}",
+                        )
                     except (OSError, json.JSONDecodeError, AttributeError, TypeError) as exc:
                         st.info(f"Could not read {params_path.name}: {exc}")
                 else:

@@ -1,4 +1,4 @@
-"""Train XGBoost and Random Forest models for each hotel booking series and evaluate metrics."""
+
 import argparse
 import json
 import logging
@@ -39,7 +39,7 @@ RF_PARAM_DISTRIBUTIONS = {
 
 
 def calculate_mase(y_test: pd.Series, y_pred: pd.Series, y_train: pd.Series) -> float:
-    """Calculate Mean Absolute Scaled Error (MASE)."""
+  
     mae_test = mean_absolute_error(y_test, y_pred)
     # Naive forecast on training data: predicting today using yesterday's value
     mae_naive_train = mean_absolute_error(y_train.iloc[1:], y_train.iloc[:-1])
@@ -50,7 +50,7 @@ def calculate_mase(y_test: pd.Series, y_pred: pd.Series, y_train: pd.Series) -> 
 
 
 def load_features(path: Path) -> pd.DataFrame:
-    """Load a feature CSV and use its date column as a sorted DatetimeIndex."""
+  
     frame = pd.read_csv(path)
     date_column = next((column for column in DATE_COLUMNS if column in frame.columns), None)
     if date_column is None and str(frame.columns[0]).startswith("Unnamed:"):
@@ -71,11 +71,10 @@ def load_features(path: Path) -> pd.DataFrame:
 
 
 def train_series(series_name: str, data_dir: Path, output_dir: Path) -> list[dict]:
-    """Fit regressors, save predictions, and calculate evaluation metrics."""
+    
     search_seed = (SEARCH_BASE_SEED + zlib.crc32(series_name.encode("utf-8"))) % (2**32)
     output_dir.mkdir(parents=True, exist_ok=True)
-    # Remove per-series artifacts first so a failed retrain cannot leave stale
-    # predictions, tuning parameters, feature importance, or loss curves.
+  
     for filename in (
         f"preds_ml_{series_name}.csv",
         f"best_params_xgb_{series_name}.json",
@@ -107,7 +106,7 @@ def train_series(series_name: str, data_dir: Path, output_dir: Path) -> list[dic
     X_test = test[feature_columns].apply(pd.to_numeric, errors="raise")
     y_test = pd.to_numeric(test["y_bookings"], errors="raise")
 
-    # Lag and rolling features can be undefined at the beginning of a series.
+
     valid_train = X_train.notna().all(axis=1) & y_train.notna()
     dropped_rows = int((~valid_train).sum())
     X_train = X_train.loc[valid_train]
@@ -117,7 +116,7 @@ def train_series(series_name: str, data_dir: Path, output_dir: Path) -> list[dic
     if X_test.isna().any().any():
         raise ValueError(f"Test features in {test_path} contain missing values")
 
-    # Pure defaults (apart from the seed) establish the before-tuning baseline.
+    
     xgb_baseline = XGBRegressor(random_state=42)
     rf_baseline = RandomForestRegressor(random_state=42)
     xgb_baseline.fit(X_train, y_train)
@@ -184,14 +183,14 @@ def train_series(series_name: str, data_dir: Path, output_dir: Path) -> list[dic
         "Test_Loss": -rf_cv_results["mean_test_score"],
     }).to_csv(output_dir / f"loss_curve_rf_{series_name}.csv", index=False)
 
-    # Save Feature Importance for XGBoost
+    
     xgb_importance = pd.DataFrame({
         'Feature': X_train.columns,
         'Importance': xgb_model.feature_importances_
     }).sort_values(by='Importance', ascending=False)
     xgb_importance.to_csv(output_dir / f"feature_importance_xgb_{series_name}.csv", index=False)
 
-    # Save Feature Importance for Random Forest
+    
     rf_importance = pd.DataFrame({
         'Feature': X_train.columns,
         'Importance': rf_model.feature_importances_
@@ -213,7 +212,7 @@ def train_series(series_name: str, data_dir: Path, output_dir: Path) -> list[dic
         dropped_rows,
     )
 
-    # Calculate metrics for this series
+    
     metrics = []
     model_predictions = (
         ("XGBoost", xgb_baseline.predict(X_test), predictions["pred_xgboost"]),
