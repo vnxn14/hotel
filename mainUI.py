@@ -20,7 +20,6 @@ st.set_page_config(
 )
 
 st.title("Hotel Booking Analytics and Decision Support System")
-st.caption("Choose a section from the sidebar to explore booking data, predictions, and insights.")
 
 active_page = st.sidebar.radio(
     "Navigate",
@@ -112,7 +111,6 @@ def render_overview() -> None:
                 )
                 fig_lead.update_layout(showlegend=False, height=360)
                 st.plotly_chart(fig_lead, width="stretch")
-                st.caption("Shows bookings made up to 365 days before arrival; the center line is the median.")
             with c2:
                 deposit_rates = df.groupby("deposit_type", observed=True)["is_canceled"].agg(
                     cancellation_rate="mean", records="size"
@@ -128,7 +126,6 @@ def render_overview() -> None:
                 fig_deposit.update_traces(texttemplate="%{text:.1f}%", textposition="outside")
                 fig_deposit.update_layout(showlegend=False, height=360, yaxis_range=[0, 110])
                 st.plotly_chart(fig_deposit, width="stretch")
-                st.caption("Hover over a bar to see how many bookings are in that deposit group.")
 
             request_rates = df.groupby("total_of_special_requests", observed=True)["is_canceled"].agg(
                 cancellation_rate="mean", records="size"
@@ -146,7 +143,6 @@ def render_overview() -> None:
             request_axis_max = max(10, min(110, request_rates["cancellation_rate"].max() * 1.2))
             fig_requests.update_layout(height=340, yaxis_range=[0, request_axis_max])
             st.plotly_chart(fig_requests, width="stretch")
-            st.caption("Hover to see group sizes. This pattern does not show that requests cause lower cancellation.")
 
         with segment_eda:
             st.caption("These summaries compare typical room rates, stay lengths, and guest groups.")
@@ -164,7 +160,6 @@ def render_overview() -> None:
             )
             fig_value.update_layout(height=400, xaxis_tickangle=-20, legend_title_text="Hotel type")
             st.plotly_chart(fig_value, width="stretch")
-            st.caption("Typical rate is the median daily rate; hover over bars for booking counts.")
 
             stay_counts = df.groupby(
                 ["stays_in_week_nights", "stays_in_weekend_nights"], observed=True
@@ -188,7 +183,6 @@ def render_overview() -> None:
             fig_stays.update_traces(texttemplate="%{text:,}", textposition="outside")
             fig_stays.update_layout(height=420, showlegend=False)
             st.plotly_chart(fig_stays, width="stretch")
-            st.caption("Only stay combinations up to 14 weeknights and 6 weekend nights are included.")
 
             guest_groups = pd.Series("Group / other", index=df.index)
             guest_groups.loc[df["total_guests"].eq(1)] = "Solo"

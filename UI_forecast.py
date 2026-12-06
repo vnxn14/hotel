@@ -136,8 +136,8 @@ except Exception as e:
 # ==========================================
 # 3. UI CONTROLS & STATE
 # ==========================================
-demand_tab, room_tab, models_tab, optimization_tab = st.tabs(
-    ["Hotel Demand Forecast", "Room Type Forecast", "Models", "Optimization"]
+demand_tab, models_tab, optimization_tab, room_tab = st.tabs(
+    ["Hotel Demand Forecast", "Models", "Optimization", "Room Type Forecast"]
 )
 with demand_tab:
     st.title("Demand Forecast & Decision Support")
@@ -730,11 +730,6 @@ with optimization_tab:
                     margin=dict(l=10, r=10, t=30, b=10),
                 )
                 st.plotly_chart(fig_loss, width="stretch")
-                st.caption(
-                    "Each point is a parameter configuration scored across expanding-window folds. "
-                    "Trial 0 is the default setup; the remaining trials are tuning candidates. "
-                    "Validation loss is used to select the tuned configuration."
-                )
             else:
                 st.info("Loss curve is not available for this hotel. Run forecast_classical.py.")
         else:
@@ -798,8 +793,6 @@ with optimization_tab:
                 st.dataframe(sarimax_params, hide_index=True, width="stretch")
             except (ValueError, SyntaxError, IndexError, TypeError):
                 st.info(f"Could not parse the selected SARIMAX order: {selected_orders}")
-            st.caption("External predictors: calendar, booking lags, and rolling averages.")
-            st.caption(f"Selected by two expanding 14-day walk-forward folds. {validation_summary}.")
         else:
             st.info("Run forecast_classical.py to generate the SARIMAX tuning details.")
 
@@ -823,9 +816,5 @@ with optimization_tab:
                 st.dataframe(prophet_table, hide_index=True, width="stretch")
             except (ValueError, SyntaxError, AttributeError):
                 st.info(f"Could not parse the selected Prophet settings: {selected_params}")
-            st.caption(
-                "Weekly seasonality is enabled. "
-                f"Selected by two expanding 7-day walk-forward folds; validation MAE {validation_mae}."
-            )
         else:
             st.info("Run forecast_classical.py to generate the Prophet tuning details.")
