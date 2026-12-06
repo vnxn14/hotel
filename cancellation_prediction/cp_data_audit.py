@@ -1,17 +1,15 @@
 
-
 import pandas as pd
 from pathlib import Path
+
 
 project_root = Path(__file__).resolve().parent.parent
 data_folder = project_root / "processed_data"
 
-# Load Training, Validation and Testing Data
 train_df = pd.read_csv(data_folder / "cp_train.csv")
 val_df = pd.read_csv(data_folder / "cp_validation.csv")
 test_df = pd.read_csv(data_folder / "cp_test.csv")
 
-# Separate Features and Target
 X_train = train_df.drop(columns=["is_canceled"])
 X_val = val_df.drop(columns=["is_canceled"])
 X_test = test_df.drop(columns=["is_canceled"])
@@ -43,11 +41,7 @@ for index, feature in enumerate(X_train.columns, start=1):
     print(f"{index}. {feature}")
 print("\nFeature Data Types:", X_train.dtypes)
 print("\nFeature Missing Values:", X_train.isna().sum())
-
-# Check duplicate feature names
 print("\nDuplicate Feature Names:", X_train.columns.duplicated().sum())
-
-# Check that target is not included in X
 print("\nTarget Leakage Check:", "is_canceled" in X_train.columns)
 
 
@@ -55,7 +49,7 @@ print("\nTarget Leakage Check:", "is_canceled" in X_train.columns)
 
 ### ------- DATA LEAKAGE AUDIT ------- ###
 
-# Check prohibited post-booking features
+# Audit the feature list for target leakage
 leakage_features = [
     "reservation_status",
     "reservation_status_date",
@@ -76,7 +70,7 @@ for name, data in [("Training", train_df), ("Validation", val_df), ("Testing", t
     print("Total Features:", data.shape[1] - 1)
     print("Missing Values:", data.isna().sum().sum())
 
-# Inspect historical features
+# Inspect historically derived booking features
 historical_features = [
     "is_repeated_guest",
     "previous_cancellations",
@@ -88,7 +82,7 @@ historical_features = [
 print("\nHistorical Feature Summary:")
 print(train_df[historical_features].describe().round(3))
 
-# Check impossible cancellation rates
+# Check invalid historical cancellation rates
 invalid_rates = (
     (train_df["historical_cancellation_rate"] < 0) |
     (train_df["historical_cancellation_rate"] > 1)
@@ -102,9 +96,7 @@ print("\nInvalid Historical Cancellation Rates:", invalid_rates)
 
 ### ------- FINAL DATA VALIDATION ------ ###
 
-print("\n")
-print("Final Data Validation")
-
+print("\nFinal Data Validation")
 
 # 1. COUNTRY CODE INTEGRITY
 print("\nCountry Code Integrity:")
@@ -127,7 +119,6 @@ else:
 # 2. DATA SPLIT INTEGRITY
 print("\nData Split Integrity:")
 
-# Create row fingerprints from feature values
 train_hashes = set(pd.util.hash_pandas_object(X_train, index=False))
 val_hashes = set(pd.util.hash_pandas_object(X_val, index=False))
 test_hashes = set(pd.util.hash_pandas_object(X_test, index=False))
@@ -154,8 +145,6 @@ if base_file.exists():
 else:
     print("Base dataset not found; country provenance not checked.")
 
-
-# CHECK TOTAL UNIQUE COUNTRY CODES
 print("\nTotal Unique Country Codes:", base_df["country"].nunique())
 print("\nTotal Country Values:", base_df["country"].value_counts(dropna=False).sum())
 print("\nAll Country Codes:", sorted(base_df["country"].unique()))

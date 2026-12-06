@@ -13,22 +13,19 @@ from sklearn.model_selection import RandomizedSearchCV, StratifiedGroupKFold
 from sklearn.metrics import accuracy_score, precision_score, recall_score, f1_score, roc_auc_score, average_precision_score
 
 
-# Project directories
 project_root = Path(__file__).resolve().parent.parent
 data_folder = project_root / "processed_data"
 
-# Load Training and Validation datasets
 train_df = pd.read_csv(data_folder / "cp_train.csv")
 val_df = pd.read_csv(data_folder / "cp_validation.csv")
 
-# Separate features and target
 X_train = train_df.drop(columns=["is_canceled"])
 y_train = train_df["is_canceled"]
 
 X_val = val_df.drop(columns=["is_canceled"])
 y_val = val_df["is_canceled"]
 
-# Display dataset information
+
 print("\nSTEP Load Data for Hyperparameter Tuning")
 
 print("Training Features:", X_train.shape)
@@ -45,7 +42,6 @@ print("Validation Cancellation Rate:", round(y_val.mean() * 100, 2), "%")
 
 ### ------- LOGISTIC REGRESSION PIPELINE ------- ###
 
-# Identify categorical and numerical features
 categorical_features = X_train.select_dtypes(include=["object", "category"]).columns.tolist()
 numerical_features = X_train.select_dtypes(include=["number"]).columns.tolist()
 
@@ -63,6 +59,7 @@ categorical_pipeline = Pipeline([
 
 # Combine preprocessing and Logistic Regression
 preprocessor = ColumnTransformer([("num", numerical_pipeline, numerical_features), ("cat", categorical_pipeline, categorical_features)])
+
 lr_pipeline = Pipeline([("preprocessor", preprocessor), ("classifier", LogisticRegression(max_iter=1000, random_state=42))])
 
 print("\nLogistic Regression Pipeline")
@@ -76,7 +73,7 @@ print("\nPipeline Created Successfully!")
 
 ### ------- LOGISTIC REGRESSION HYPERPARAMETER TUNING ### ------- 
 
-# Refined hyperparameter search space (Tuning V1)
+### RANDOMIZED SEARCH
 lr_param_distributions = {
     "classifier__C": [0.03, 0.1, 0.3, 1, 3, 10],
     "classifier__class_weight": [
@@ -90,22 +87,12 @@ lr_param_distributions = {
 }
 print("\nLogistic Regression Hyperparameter Tuning")
 
-
-
-
-### ------- GROUP-AWARE CROSS-VALIDATION ------- ###
-
-# Identical feature combinations belong to the same group
 train_groups = pd.util.hash_pandas_object( X_train, index=False)
-
-# Stratified Group 3-Fold Cross-Validation
 group_cv = StratifiedGroupKFold(n_splits=3, shuffle=True, random_state=42)
 
 print("\nUnique Training Groups:", train_groups.nunique())
 print("Cross-Validation: StratifiedGroupKFold (3 Folds)")
 
-
-# Randomized Search with 3-Fold Cross-Validation
 lr_random_search = RandomizedSearchCV(
     estimator=lr_pipeline,
     param_distributions=lr_param_distributions,
@@ -139,12 +126,9 @@ print("\nTuned Logistic Regression Evaluation")
 best_lr_model = lr_random_search.best_estimator_
 start_time = time.perf_counter()
 y_val_proba = best_lr_model.predict_proba(X_val)[:, 1]
-
-# Use the same 0.5 threshold as the baseline
-y_val_pred = (y_val_proba >= 0.5).astype(int)
+y_val_pred = (y_val_proba >= 0.5).astype(int)     # Use the same 0.5 threshold as the baseline
 inference_time = time.perf_counter() - start_time
 
-# Calculate evaluation metrics
 tuned_results = {
     "Accuracy": accuracy_score(y_val, y_val_pred),
     "Precision": precision_score(y_val, y_val_pred, zero_division=0),
@@ -168,7 +152,6 @@ print("\nValidation Inference Time:", round(inference_time, 3), "seconds")
 
 print("\nSave Logistic Regression Tuning Results")
 
-# Create directories for models and results
 results_folder = project_root / "cancellation_prediction" / "results"
 models_folder = project_root / "cancellation_prediction" / "saved_models"
 results_folder.mkdir(parents=True, exist_ok=True)

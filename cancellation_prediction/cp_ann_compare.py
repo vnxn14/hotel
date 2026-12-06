@@ -18,7 +18,6 @@ project_root = Path(__file__).resolve().parent.parent
 data_folder = project_root / "processed_data"
 results_folder = project_root / "cancellation_prediction" / "results"
 
-# Load training and validation data
 train_df = pd.read_csv(data_folder / "cp_train.csv")
 val_df = pd.read_csv(data_folder / "cp_validation.csv")
 
@@ -49,29 +48,24 @@ print("Validation Features:", X_val.shape)
 
 ### ------- TRAIN AND EVALUATE SELECTED FNN ------- ###
 
-# Identify feature types
 numerical_features = X_train.select_dtypes(include=["number"]).columns.tolist()
-
 categorical_features = [
     col for col in X_train.columns
     if col not in numerical_features
 ]
 
-# Create preprocessing pipelines
 numerical_pipeline = Pipeline([("imputer", SimpleImputer(strategy="median")),("scaler", StandardScaler())])
 categorical_pipeline = Pipeline([("imputer", SimpleImputer(strategy="constant", fill_value="Unknown")), ("encoder", OneHotEncoder(handle_unknown="ignore", sparse_output=False))])
 
 ann_preprocessor = ColumnTransformer([("num", numerical_pipeline, numerical_features), ("cat", categorical_pipeline, categorical_features)])
 
-# Fit preprocessing on training data only
 X_train_ann = ann_preprocessor.fit_transform(X_train).astype("float32")
 X_val_ann = ann_preprocessor.transform(X_val).astype("float32")
 
-# Set random seed
 tf.keras.backend.clear_session()
 tf.keras.utils.set_random_seed(42)
 
-# Build selected FNN
+# Build the selected neural network
 model = Sequential()
 model.add(Input(shape=(X_train_ann.shape[1],)))
 
@@ -83,10 +77,8 @@ for units in best_config["hidden_units"]:
 
 model.add(Dense(1, activation="sigmoid"))
 model.compile(optimizer=tf.keras.optimizers.Adam(learning_rate=best_config["learning_rate"]), loss="binary_crossentropy", metrics=["accuracy"])
+
 print("\nTrain Selected FNN")
-
-
-# Train using the selected number of epochs
 start_time = time.perf_counter()
 model.fit(
     X_train_ann,
@@ -102,8 +94,6 @@ y_proba = model.predict(X_val_ann, verbose=0).ravel()
 y_pred = (y_proba >= 0.5).astype(int)
 inference_time = time.perf_counter() - start_time
 
-
-# Calculate evaluation metrics
 results = {
     "Accuracy": accuracy_score(y_val, y_pred),
     "Precision": precision_score(y_val, y_pred),
@@ -119,12 +109,9 @@ for metric, value in results.items():
 print("\nTraining Time:", round(training_time, 3), "seconds")
 print("Inference Time:", round(inference_time, 3), "seconds")
 
-# Save model and preprocessing
 models_folder = project_root / "cancellation_prediction" / "saved_models"
 models_folder.mkdir(parents=True, exist_ok=True)
 model.save(models_folder / "ann_selected_v1.keras")
 joblib.dump(ann_preprocessor,models_folder / "ann_preprocessor_v1.joblib")
-
-# Save validation results
 pd.DataFrame([{"Model": "Selected FNN V1", **results}]).to_csv(results_folder / "ann_validation_results_v1.csv",index=False)
 print("\nSelected FNN Model and Results Saved Successfully!")

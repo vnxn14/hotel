@@ -10,10 +10,10 @@ default_df = pd.read_csv(results_folder / "default_baseline_results.csv")
 metrics = ["Accuracy", "Precision", "Recall", "F1-score", "ROC-AUC", "PR-AUC (AP)"]
 model_names = ["Logistic Regression", "Random Forest", "CatBoost", "FNN"]
 
-# Check default baseline data
 assert default_df["Model"].is_unique
 assert set(default_df["Model"]) == set(model_names)
 print("\nDefault Baseline Results Loaded!")
+
 
 
 ### ------- LOAD TUNED MODEL RESULTS ------- ###
@@ -51,11 +51,10 @@ for metric in metrics:
 
 tuned_results.append(fnn_row)
 
-# Create overall model comparison
+# Assemble the tuned model comparison
 overall_df = pd.DataFrame(tuned_results)
 overall_df = (overall_df.set_index("Model").loc[model_names].reset_index())
 
-# Check metrics
 assert not overall_df[metrics].isna().any().any()
 assert ((overall_df[metrics] >= 0) & (overall_df[metrics] <= 1)).all().all()
 
@@ -65,11 +64,13 @@ overall_df["Overall Score"] = overall_df[metrics].mean(axis=1) * 100
 
 
 
+
 ### ------- DEFAULT VS TUNED COMPARISON ------- ###
 
 default_lookup = default_df.set_index("Model")
 tuned_lookup = overall_df.set_index("Model")
 
+# Calculate baseline-to-tuned metric differences
 comparison_results = []
 
 for model_name in model_names:

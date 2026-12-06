@@ -61,7 +61,6 @@ print("Pipeline Created Successfully!")
 
 ### ------- RANDOM FOREST HYPERPARAMETER TUNING ------- ###
 
-# Define hyperparameter search space
 rf_param_distributions = {
     "classifier__n_estimators": [100, 150],
     "classifier__max_depth": [None, 20, 30],
@@ -70,10 +69,7 @@ rf_param_distributions = {
     "classifier__class_weight": [None, "balanced_subsample"]
 }
 
-# Group identical feature combinations
 train_groups = pd.util.hash_pandas_object(X_train, index=False)
-
-# Group-aware cross-validation
 group_cv = StratifiedGroupKFold( n_splits=3, shuffle=True, random_state=42)
 
 print("\nRandom Forest Hyperparameter Tuning")
@@ -139,19 +135,15 @@ print("\nValidation Inference Time:", round(inference_time, 3), "seconds")
 
 print("\nSave Random Forest Results")
 
-# Create output folders
 results_folder = project_root / "cancellation_prediction" / "results"
 models_folder = project_root / "cancellation_prediction" / "saved_models"
 results_folder.mkdir(parents=True, exist_ok=True)
 models_folder.mkdir(parents=True, exist_ok=True)
 
-# Save model with preprocessing
-joblib.dump(best_rf_model, models_folder / "rf_tuned_v1.joblib")
 
-# Save cross-validation results
+joblib.dump(best_rf_model, models_folder / "rf_tuned_v1.joblib")
 pd.DataFrame(rf_random_search.cv_results_).to_csv(results_folder / "rf_cv_results_v1.csv", index=False)
 
-# Save tuning summary
 summary = {
     "model": "Random Forest",
     "version": "Tuned V1",

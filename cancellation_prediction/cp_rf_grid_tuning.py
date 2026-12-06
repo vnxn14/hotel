@@ -78,15 +78,12 @@ param_grid = {
     "classifier__class_weight": ["balanced_subsample"]
 }
 
-# Load V1 summary before searching
 with open(results_folder / "rf_tuning_summary_v1.json", "r", encoding="utf-8") as file:
     v1_summary = json.load(file)
 
-# Ensure the previous best configuration is included
 for parameter, value in v1_summary["best_parameters"].items():
     assert value in param_grid[parameter], (f"Previous best parameter not included: {parameter}")
 
-# Group identical feature combinations
 train_groups = pd.util.hash_pandas_object(X_train, index=False)
 group_cv = StratifiedGroupKFold(n_splits=3, shuffle=True, random_state=42)
 grid_search = GridSearchCV(

@@ -15,27 +15,22 @@ from sklearn.preprocessing import StandardScaler, OneHotEncoder
 from tensorflow.keras import Sequential
 from tensorflow.keras.layers import Input, Dense, Dropout
 
-# Project directories
+
 project_root = Path(__file__).resolve().parent.parent
 data_folder = project_root / "processed_data"
 
-# Load training and validation datasets
 train_df = pd.read_csv(data_folder / "cp_train.csv")
 val_df = pd.read_csv(data_folder / "cp_validation.csv")
 
-# Separate features and target
 X_train = train_df.drop(columns=["is_canceled"])
 y_train = train_df["is_canceled"]
 
 X_val = val_df.drop(columns=["is_canceled"])
 y_val = val_df["is_canceled"]
 
-# Check feature consistency
 assert X_train.columns.tolist() == X_val.columns.tolist(), ("Training and validation features do not match.")
 
-# Identify feature types
 numerical_features = X_train.select_dtypes(include=["number"]).columns.tolist()
-
 categorical_features = [
     col for col in X_train.columns
     if col not in numerical_features
@@ -60,27 +55,20 @@ print("\nFeature Consistency Check: Passed!")
 
 ### ------- FNN DATA PREPROCESSING ------- ###
 
-
-# Numerical features: fill missing values and scale
 numerical_pipeline = Pipeline([("imputer", SimpleImputer(strategy="median")), ("scaler", StandardScaler())])
-
-# Categorical features: fill missing values and encode
 categorical_pipeline = Pipeline([
     ("imputer", SimpleImputer(strategy="constant",fill_value="Unknown")),
     ("encoder", OneHotEncoder(handle_unknown="ignore", sparse_output=False))
 ])
 
-# Combine preprocessing steps
 ann_preprocessor = ColumnTransformer([
     ("num", numerical_pipeline, numerical_features),
     ("cat", categorical_pipeline, categorical_features)
 ])
 
-# Fit preprocessing on training data only
 X_train_ann = ann_preprocessor.fit_transform(X_train)
 X_val_ann = ann_preprocessor.transform(X_val)
 
-# Convert data to float32 for TensorFlow
 X_train_ann = X_train_ann.astype("float32")
 X_val_ann = X_val_ann.astype("float32")
 
@@ -103,23 +91,19 @@ print("\nFNN Data Preprocessing Completed!")
 
 ### ------- BUILD FNN MODEL AND DEFINE HYPERPARAMETERS ------- ###
 
-# Set random seed for reproducibility
 tf.keras.utils.set_random_seed(42)
 
-# Function to build FNN with different hyperparameters
 def build_ann(input_dim, hidden_units, dropout_rate, learning_rate):
     
     model = Sequential()
     model.add(Input(shape=(input_dim,)))
 
-    # Hidden layers
     for units in hidden_units:
         model.add(Dense(units, activation="relu"))
 
         if dropout_rate > 0:
             model.add(Dropout(dropout_rate))
 
-    # Output layer for binary classification
     model.add(Dense(1, activation="sigmoid"))
     model.compile(optimizer=tf.keras.optimizers.Adam(learning_rate=learning_rate), loss="binary_crossentropy", metrics=["accuracy"])
 
@@ -154,9 +138,7 @@ ann_configs = [
     }
 ]
 
-# Test model creation using the baseline configuration
 config = ann_configs[0]
-
 ann_model = build_ann(
     input_dim=X_train_ann.shape[1],
     hidden_units=config["hidden_units"],
@@ -176,25 +158,18 @@ print("\nFNN Model Created Successfully!")
 
 ### ------- FNN HYPERPARAMETER TUNING ------- ###
 
-# Group identical feature combinations
 train_groups = pd.util.hash_pandas_object(X_train, index=False)
-
-# Split training data for internal validation
 splitter = GroupShuffleSplit(n_splits=1, test_size=0.20, random_state=42)
 
 inner_train_idx, inner_val_idx = next(splitter.split(X_train, y_train, groups=train_groups))
-
 X_inner_train = X_train.iloc[inner_train_idx]
 X_inner_val = X_train.iloc[inner_val_idx]
 
 y_inner_train = y_train.iloc[inner_train_idx].to_numpy(dtype="float32")
 y_inner_val = y_train.iloc[inner_val_idx].to_numpy(dtype="float32")
 
-# Fit preprocessing on internal training data only
 inner_preprocessor = clone(ann_preprocessor)
-
 X_inner_train_ann = inner_preprocessor.fit_transform(X_inner_train).astype("float32")
-
 X_inner_val_ann = inner_preprocessor.transform(X_inner_val).astype("float32")
 
 print("\nFNN Hyperparameter Tuning")
@@ -203,7 +178,7 @@ print("Internal Validation:", X_inner_val_ann.shape)
 print("Training Cancellation Rate:", round(y_inner_train.mean(), 4))
 print("Validation Cancellation Rate:", round(y_inner_val.mean(), 4))
 
-# Store experiment results
+
 trial_results = []
 
 for i, config in enumerate(ann_configs, start=1):
@@ -238,7 +213,7 @@ for i, config in enumerate(ann_configs, start=1):
     )
     training_time = time.perf_counter() - start_time
 
-    # Evaluate using internal validation data
+
     probabilities = model.predict(X_inner_val_ann, verbose=0).ravel()
     predictions = (probabilities >= 0.5).astype(int)
 
@@ -266,13 +241,11 @@ for i, config in enumerate(ann_configs, start=1):
     print("Recall:", round(result["Recall"], 4))
     print("Epochs Trained:", result["epochs_trained"])
 
-# Compare all configurations
-results_df = pd.DataFrame(trial_results)
 
+results_df = pd.DataFrame(trial_results)
 print("\nFNN Hyperparameter Tuning Results:")
 print(results_df.to_string(index=False))
 
-# Select configuration with highest internal validation F1
 best_result = max(trial_results, key=lambda result: result["F1-score"])
 best_config = ann_configs[best_result["config_id"] - 1]
 
@@ -281,12 +254,10 @@ print("Best Hyperparameters:", best_config)
 print("Best Internal Validation F1-score:",
       round(best_result["F1-score"], 4))
 
-# Save experiment results
 results_folder = project_root / "cancellation_prediction" / "results"
 results_folder.mkdir(parents=True, exist_ok=True)
 results_df.to_csv(results_folder / "ann_tuning_results_v1.csv", index=False)
 
-# Save selected configuration for later final training
 summary = {
     "best_config": best_config,
     "best_epoch": best_result["best_epoch"],

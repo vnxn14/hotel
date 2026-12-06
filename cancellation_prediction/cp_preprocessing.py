@@ -9,7 +9,6 @@ from sklearn.impute import SimpleImputer
 from sklearn.preprocessing import OneHotEncoder, StandardScaler
 
 
-
 project_root = Path(__file__).resolve().parent.parent
 file_path = project_root / "processed_data" / "0_base_clean.csv"
 df = pd.read_csv(file_path)
@@ -23,13 +22,11 @@ print("\nCancellation Counts:" + str(df["is_canceled"].value_counts().iloc[1]))
 print("\nCancellation Percentage:" + str(df["is_canceled"].value_counts(normalize=True).mul(100).round(2).iloc[1]))
 
 
-# LIST ALL COLUMNS
 print("\nAvailable Columns:")
 for column in df.columns:
     print(column)
 
 
-# REMOVE DATA LEAKAGE COLUMNS
 leakage_columns = ["reservation_status", "reservation_status_date", "booking_changes", "assigned_room_type", "days_in_waiting_list"]
 df_cp = df.drop(columns=leakage_columns).copy()
 print(f"\nShape After Leakage Removal: {df_cp.shape}")
@@ -72,13 +69,13 @@ df_cp["is_weekend_arrival"] = (arrival_dates.dt.dayofweek.isin([5, 6]).astype(in
 # Recalculate Weekend Stay Ratio using corrected weekend nights
 df_cp["weekend_stay_ratio"] = (df_cp["stays_in_weekend_nights"] / df_cp["total_stay_nights"].replace(0, np.nan)).fillna(0)
 
-
 print(f"\nShape After Feature Engineering: {df_cp.shape}")
+
+
+# 3. Review the engineered booking features
 engineered_features = ["has_children", "has_booking_history", "historical_cancellation_rate", "has_agent", "has_company", "weekend_stay_ratio"]
 print(f"\nNew Engineered Features:\n{df_cp[engineered_features].head()}")
 
-
-# FEATURE AVAILABILITY AUDIT
 review_columns = ["adr", "total_of_special_requests", "required_car_parking_spaces", "arrival_date_year", "arrival_date_week_number", "arrival_month_num", "lead_time", "lead_time_category", "booking_value"]
 print("\nFeatures Requiring Review:")
 for column in review_columns:
@@ -130,7 +127,6 @@ print("\nTarget Shape:" + str(y.shape))
 
 ### ------- TRAIN / VALIDATION / TEST SPLIT ------- ###
 
-# Preserve original split grouping before weekend corrections
 X_original = X.copy()
 X_original["stays_in_weekend_nights"] = df["stays_in_weekend_nights"]
 X_original["stays_in_week_nights"] = df["stays_in_week_nights"]
@@ -168,11 +164,10 @@ initial_split = pd.Series(0, index=X.index)
 initial_split.iloc[temp_idx[val_idx]] = 1
 initial_split.iloc[temp_idx[test_idx]] = 2
 
-# Assign overlapping groups to the higher-numbered split
+
+# Validate the final split assignment
 final_split = initial_split.groupby(corrected_groups).transform("max")
 
-
-# Keep original split membership and exclude overlapping records
 keep_original_split = initial_split.eq(final_split)
 
 X_train = X.loc[(initial_split == 0) & keep_original_split].copy()
