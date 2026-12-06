@@ -3,6 +3,7 @@ import argparse
 import json
 import logging
 from pathlib import Path
+import zlib
 
 import numpy as np
 import pandas as pd
@@ -17,7 +18,8 @@ logging.basicConfig(level=logging.INFO, format="%(levelname)s: %(message)s")
 SERIES_NAMES = ("city", "all", "resort")
 TARGET_COLUMNS = ("y_bookings", "y_room_nights")
 DATE_COLUMNS = ("Date", "date", "arrival_date", "ds")
-SEARCH_ITERATIONS = 20
+SEARCH_ITERATIONS = 100
+SEARCH_BASE_SEED = 42
 CV_SPLITS = 3
 XGB_PARAM_DISTRIBUTIONS = {
     "n_estimators": [100, 200, 300, 500],
@@ -29,9 +31,9 @@ XGB_PARAM_DISTRIBUTIONS = {
 }
 RF_PARAM_DISTRIBUTIONS = {
     "n_estimators": [100, 200, 300, 500],
-    "max_depth": [None, 10, 15, 20, 30],
-    "min_samples_split": [2, 5, 10],
-    "min_samples_leaf": [1, 2, 4],
+    "max_depth": [5, 8, 10],
+    "min_samples_split": [5, 10, 15],
+    "min_samples_leaf": [4, 6, 8, 10],
     "max_features": ["sqrt", 0.7, 1.0],
 }
 
@@ -70,6 +72,7 @@ def load_features(path: Path) -> pd.DataFrame:
 
 def train_series(series_name: str, data_dir: Path, output_dir: Path) -> list[dict]:
     """Fit regressors, save predictions, and calculate evaluation metrics."""
+    search_seed = (SEARCH_BASE_SEED + zlib.crc32(series_name.encode("utf-8"))) % (2**32)
     output_dir.mkdir(parents=True, exist_ok=True)
     # Remove per-series artifacts first so a failed retrain cannot leave stale
     # predictions, tuning parameters, feature importance, or loss curves.
@@ -130,7 +133,7 @@ def train_series(series_name: str, data_dir: Path, output_dir: Path) -> list[dic
             n_iter=SEARCH_ITERATIONS,
             scoring="neg_mean_absolute_error",
             cv=cv,
-            random_state=42,
+            random_state=search_seed,
             n_jobs=1,
             refit=True,
         ),
@@ -140,7 +143,7 @@ def train_series(series_name: str, data_dir: Path, output_dir: Path) -> list[dic
             n_iter=SEARCH_ITERATIONS,
             scoring="neg_mean_absolute_error",
             cv=cv,
-            random_state=42,
+            random_state=search_seed,
             n_jobs=1,
             refit=True,
             return_train_score=True,

@@ -1,25 +1,25 @@
 Hotel,Model,Tuning Status,MAE,RMSE,MASE
 City,XGBoost,Default Baseline,30.73,41.61,0.66
-City,XGBoost,Tuned,28.3,41.0,0.6
+City,XGBoost,Tuned,27.55,39.1,0.59
 City,Random Forest,Default Baseline,28.25,39.24,0.6
-City,Random Forest,Tuned,26.83,37.85,0.57
+City,Random Forest,Tuned,27.25,37.88,0.58
 All,XGBoost,Default Baseline,41.38,57.36,0.73
-All,XGBoost,Tuned,33.54,46.48,0.59
+All,XGBoost,Tuned,33.78,46.84,0.59
 All,Random Forest,Default Baseline,34.12,46.66,0.6
-All,Random Forest,Tuned,34.05,46.39,0.6
+All,Random Forest,Tuned,33.38,45.28,0.59
 Resort,XGBoost,Default Baseline,16.84,21.92,0.73
-Resort,XGBoost,Tuned,13.96,20.21,0.61
+Resort,XGBoost,Tuned,13.85,20.11,0.6
 Resort,Random Forest,Default Baseline,14.07,19.79,0.61
-Resort,Random Forest,Tuned,13.77,19.85,0.6
+Resort,Random Forest,Tuned,13.92,19.73,0.61
 Room_a,XGBoost,Default Baseline,35.62,45.63,0.69
-Room_a,XGBoost,Tuned,28.65,38.77,0.55
+Room_a,XGBoost,Tuned,27.96,37.78,0.54
 Room_a,Random Forest,Default Baseline,30.77,39.39,0.6
-Room_a,Random Forest,Tuned,29.32,38.53,0.57
+Room_a,Random Forest,Tuned,29.12,38.14,0.56
 Room_d,XGBoost,Default Baseline,12.63,15.29,1.56
-Room_d,XGBoost,Tuned,8.75,11.4,1.08
+Room_d,XGBoost,Tuned,11.29,13.92,1.39
 Room_d,Random Forest,Default Baseline,8.88,11.46,1.09
-Room_d,Random Forest,Tuned,8.85,11.36,1.09
+Room_d,Random Forest,Tuned,8.69,11.28,1.07
 Room_e,XGBoost,Default Baseline,5.27,6.97,1.3
-Room_e,XGBoost,Tuned,4.92,6.65,1.21
+Room_e,XGBoost,Tuned,4.78,6.51,1.18
 Room_e,Random Forest,Default Baseline,4.06,5.37,1.0
-Room_e,Random Forest,Tuned,4.08,5.58,1.0
+Room_e,Random Forest,Tuned,4.17,5.7,1.03
