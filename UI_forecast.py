@@ -54,7 +54,10 @@ def load_dashboard_data() -> dict:
 
     room_classical_path = CLASSICAL_DIR / "room_type_forecasts.csv"
     if room_classical_path.is_file():
-        room_classical = pd.read_csv(room_classical_path, parse_dates=["date"])
+        room_classical = pd.read_csv(room_classical_path)
+        room_classical["date"] = pd.to_datetime(
+            room_classical["date"], format="mixed", errors="coerce"
+        )
         for room_type, frame in room_type_predictions.items():
             classical_room = room_classical[room_classical["key"] == f"room_{room_type}"]
             if not classical_room.empty:
@@ -66,7 +69,10 @@ def load_dashboard_data() -> dict:
 
     # Classical results are long-form (one row per date and model); pivot them
     # into columns so they can share the dashboard's weekly chart.
-    classical_forecasts = pd.read_csv(CLASSICAL_DIR / "forecasts.csv", parse_dates=["date"])
+    classical_forecasts = pd.read_csv(CLASSICAL_DIR / "forecasts.csv")
+    classical_forecasts["date"] = pd.to_datetime(
+        classical_forecasts["date"], format="mixed", errors="coerce"
+    )
     classical_forecasts = classical_forecasts[
         classical_forecasts["model"] != "Seasonal Naive (weekly)"
     ]
@@ -975,18 +981,40 @@ with room_tab:
         room_file_key_upper = f"room_{room_letter.upper()}"
 
         selected_tuning_model = st.selectbox(
-            "Select Model for Tuning Comparison", ["XGBoost", "Random Forest"]
+            "Select Model for Tuning Comparison",
+            ["XGBoost", "Random Forest", "SARIMAX", "Prophet"],
+            key="room_opt_tuning_model",
         )
-        loss_model_key = {
-            "XGBoost": "xgb",
-            "Random Forest": "rf",
-        }[selected_tuning_model]
-        loss_curve_path = PROCESSED_DIR / f"loss_curve_{loss_model_key}_{room_file_key}.csv"
-        if not loss_curve_path.is_file():
-            loss_curve_path = PROCESSED_DIR / f"loss_curve_{loss_model_key}_{room_file_key_upper}.csv"
+        if selected_tuning_model in ("XGBoost", "Random Forest"):
+            loss_model_key = {"XGBoost": "xgb", "Random Forest": "rf"}[selected_tuning_model]
+            loss_curve_path = PROCESSED_DIR / f"loss_curve_{loss_model_key}_{room_file_key}.csv"
+            if not loss_curve_path.is_file():
+                loss_curve_path = PROCESSED_DIR / f"loss_curve_{loss_model_key}_{room_file_key_upper}.csv"
+        else:
+            loss_curve_path = CLASSICAL_DIR / "room_type_tuning_loss_curves.csv"
 
         if loss_curve_path.is_file():
             loss_curve = pd.read_csv(loss_curve_path)
+            if selected_tuning_model in ("SARIMAX", "Prophet"):
+                if {"key", "model"}.issubset(loss_curve.columns):
+                    loss_curve = loss_curve[
+                        (loss_curve["key"].astype(str).str.strip().str.lower() == room_key)
+                        & (loss_curve["model"] == selected_tuning_model)
+                    ].copy()
+                if "Candidate Status" in loss_curve.columns and not loss_curve.empty:
+                    succeeded = int((loss_curve["Candidate Status"] == "Complete").sum())
+                    failed = int((loss_curve["Candidate Status"] == "Failed").sum())
+                    if failed:
+                        st.warning(
+                            "Failed combinations were excluded from parameter selection. "
+                            "See room_type_tuning_loss_curves.csv for their error details."
+                        )
+                loss_curve = loss_curve.rename(
+                    columns={
+                        "trial": "Iteration",
+                        "Validation Loss": "Test Loss",
+                    }
+                )
             iteration_column = next(
                 (column for column in ("Iteration", "Trial_Iteration", "trial")
                  if column in loss_curve.columns),
@@ -1002,27 +1030,51 @@ with room_tab:
                  if column in loss_curve.columns),
                 None,
             )
-            if iteration_column and train_loss_column and test_loss_column:
-                loss_curve = loss_curve.rename(
-                    columns={
-                        iteration_column: "Iteration",
-                        train_loss_column: "Train Loss",
-                        test_loss_column: "Test Loss",
-                    }
+            if selected_tuning_model in ("SARIMAX", "Prophet") and not loss_curve.empty:
+                train_loss_column = None
+            if loss_curve.empty:
+                st.info(
+                    f"Tuning trials are not available for {selected_room}. "
+                    "Run forecast_room_types.py to create them."
                 )
+            elif (
+                iteration_column
+                and test_loss_column
+                and loss_curve[test_loss_column].notna().any()
+            ):
+                rename_columns = {
+                    iteration_column: "Iteration",
+                    test_loss_column: "Test Loss",
+                }
+                if train_loss_column:
+                    rename_columns[train_loss_column] = "Train Loss"
+                loss_curve = loss_curve.rename(columns=rename_columns)
+                value_columns = [
+                    column
+                    for column in ("Train Loss", "Test Loss")
+                    if column in loss_curve.columns and loss_curve[column].notna().any()
+                ]
                 loss_curve_long = loss_curve.melt(
                     id_vars="Iteration",
-                    value_vars=["Train Loss", "Test Loss"],
+                    value_vars=value_columns,
                     var_name="Loss Type",
                     value_name="Loss",
                 )
+                if selected_tuning_model in ("SARIMAX", "Prophet"):
+                    loss_curve_long["Loss Type"] = loss_curve_long["Loss Type"].map({
+                        "Train Loss": "Train MAE",
+                        "Test Loss": "Validation MAE",
+                    })
                 fig_room_loss = px.line(
                     loss_curve_long,
                     x="Iteration",
                     y="Loss",
                     color="Loss Type",
                     markers=True,
-                    labels={"Iteration": "Iteration / Trial", "Loss": "MAE Loss"},
+                    labels={
+                        "Iteration": "Iteration / Trial",
+                        "Loss": "MAE" if selected_tuning_model in ("SARIMAX", "Prophet") else "MAE Loss",
+                    },
                 )
                 fig_room_loss.update_layout(
                     plot_bgcolor="#ffffff",
@@ -1033,12 +1085,18 @@ with room_tab:
                 )
                 st.plotly_chart(fig_room_loss, width="stretch")
             else:
-                st.info(f"Loss curve columns are incomplete in {loss_curve_path.name}.")
+                st.info(
+                    f"No successful trial loss values are available in {loss_curve_path.name}."
+                )
         else:
             st.info(f"Loss curve is not available yet: {loss_curve_path.name}")
 
         st.subheader("Default vs Tuned Model Performance")
         st.caption("Lower is better; green cells mark the better result for each metric.")
+        st.caption(
+            "Tuned settings are selected by rolling validation MAE; these MAE, RMSE, "
+            "and MASE values are measured on the held-out test period."
+        )
         metric_columns = ["MAE", "RMSE", "MASE"]
 
         def normalize_room_metric_key(values: pd.Series) -> pd.Series:

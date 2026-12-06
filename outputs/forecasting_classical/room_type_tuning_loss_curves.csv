@@ -1,0 +1,352 @@
+model,trial,Train Loss,Validation Loss,configuration,Candidate Status,Error,key,Fold Validation MAE,Selected
+Prophet,0,44.594,43.15,"{""changepoint_prior_scale"": 0.001, ""seasonality_prior_scale"": 0.01}",Complete,,room_A,,
+Prophet,1,43.888,41.179,"{""changepoint_prior_scale"": 0.001, ""seasonality_prior_scale"": 0.1}",Complete,,room_A,,
+Prophet,2,43.86,41.103,"{""changepoint_prior_scale"": 0.001, ""seasonality_prior_scale"": 1.0}",Complete,,room_A,,
+Prophet,3,43.539,39.83,"{""changepoint_prior_scale"": 0.001, ""seasonality_prior_scale"": 5.0}",Complete,,room_A,,
+Prophet,4,43.611,40.039,"{""changepoint_prior_scale"": 0.001, ""seasonality_prior_scale"": 10.0}",Complete,,room_A,,
+Prophet,5,41.957,27.645,"{""changepoint_prior_scale"": 0.005, ""seasonality_prior_scale"": 0.01}",Complete,,room_A,,
+Prophet,6,41.773,28.255,"{""changepoint_prior_scale"": 0.005, ""seasonality_prior_scale"": 0.1}",Complete,,room_A,,
+Prophet,7,41.595,28.066,"{""changepoint_prior_scale"": 0.005, ""seasonality_prior_scale"": 1.0}",Complete,,room_A,,
+Prophet,8,41.762,28.118,"{""changepoint_prior_scale"": 0.005, ""seasonality_prior_scale"": 5.0}",Complete,,room_A,,
+Prophet,9,41.788,28.646,"{""changepoint_prior_scale"": 0.005, ""seasonality_prior_scale"": 10.0}",Complete,,room_A,,
+Prophet,10,42.118,27.316,"{""changepoint_prior_scale"": 0.01, ""seasonality_prior_scale"": 0.01}",Complete,,room_A,,
+Prophet,11,41.613,27.388,"{""changepoint_prior_scale"": 0.01, ""seasonality_prior_scale"": 0.1}",Complete,,room_A,,
+Prophet,12,41.607,27.506,"{""changepoint_prior_scale"": 0.01, ""seasonality_prior_scale"": 1.0}",Complete,,room_A,,
+Prophet,13,41.653,27.706,"{""changepoint_prior_scale"": 0.01, ""seasonality_prior_scale"": 5.0}",Complete,,room_A,,
+Prophet,14,41.634,27.545,"{""changepoint_prior_scale"": 0.01, ""seasonality_prior_scale"": 10.0}",Complete,,room_A,,
+Prophet,15,42.068,27.289,"{""changepoint_prior_scale"": 0.03, ""seasonality_prior_scale"": 0.01}",Complete,,room_A,,
+Prophet,16,41.554,27.475,"{""changepoint_prior_scale"": 0.03, ""seasonality_prior_scale"": 0.1}",Complete,,room_A,,
+Prophet,17,41.555,27.505,"{""changepoint_prior_scale"": 0.03, ""seasonality_prior_scale"": 1.0}",Complete,,room_A,,
+Prophet,18,41.555,27.5,"{""changepoint_prior_scale"": 0.03, ""seasonality_prior_scale"": 5.0}",Complete,,room_A,,
+Prophet,19,41.555,27.495,"{""changepoint_prior_scale"": 0.03, ""seasonality_prior_scale"": 10.0}",Complete,,room_A,,
+Prophet,20,41.886,27.428,"{""changepoint_prior_scale"": 0.05, ""seasonality_prior_scale"": 0.01}",Complete,,room_A,,
+Prophet,21,41.285,27.468,"{""changepoint_prior_scale"": 0.05, ""seasonality_prior_scale"": 0.1}",Complete,,room_A,,
+Prophet,22,41.267,27.457,"{""changepoint_prior_scale"": 0.05, ""seasonality_prior_scale"": 1.0}",Complete,,room_A,,
+Prophet,23,41.394,27.408,"{""changepoint_prior_scale"": 0.05, ""seasonality_prior_scale"": 5.0}",Complete,,room_A,,
+Prophet,24,41.292,27.511,"{""changepoint_prior_scale"": 0.05, ""seasonality_prior_scale"": 10.0}",Complete,,room_A,,
+Prophet,25,40.204,28.547,"{""changepoint_prior_scale"": 0.1, ""seasonality_prior_scale"": 0.01}",Complete,,room_A,,
+Prophet,26,39.731,28.716,"{""changepoint_prior_scale"": 0.1, ""seasonality_prior_scale"": 0.1}",Complete,,room_A,,
+Prophet,27,39.744,28.806,"{""changepoint_prior_scale"": 0.1, ""seasonality_prior_scale"": 1.0}",Complete,,room_A,,
+Prophet,28,39.727,28.763,"{""changepoint_prior_scale"": 0.1, ""seasonality_prior_scale"": 5.0}",Complete,,room_A,,
+Prophet,29,39.725,28.772,"{""changepoint_prior_scale"": 0.1, ""seasonality_prior_scale"": 10.0}",Complete,,room_A,,
+Prophet,30,37.16,31.913,"{""changepoint_prior_scale"": 0.3, ""seasonality_prior_scale"": 0.01}",Complete,,room_A,,
+Prophet,31,36.801,32.664,"{""changepoint_prior_scale"": 0.3, ""seasonality_prior_scale"": 0.1}",Complete,,room_A,,
+Prophet,32,36.624,32.997,"{""changepoint_prior_scale"": 0.3, ""seasonality_prior_scale"": 1.0}",Complete,,room_A,,
+Prophet,33,36.728,32.77,"{""changepoint_prior_scale"": 0.3, ""seasonality_prior_scale"": 5.0}",Complete,,room_A,,
+Prophet,34,36.778,32.832,"{""changepoint_prior_scale"": 0.3, ""seasonality_prior_scale"": 10.0}",Complete,,room_A,,
+Prophet,35,36.128,33.365,"{""changepoint_prior_scale"": 0.5, ""seasonality_prior_scale"": 0.01}",Complete,,room_A,,
+Prophet,36,35.701,34.055,"{""changepoint_prior_scale"": 0.5, ""seasonality_prior_scale"": 0.1}",Complete,,room_A,,
+Prophet,37,35.703,34.09,"{""changepoint_prior_scale"": 0.5, ""seasonality_prior_scale"": 1.0}",Complete,,room_A,,
+Prophet,38,35.733,33.968,"{""changepoint_prior_scale"": 0.5, ""seasonality_prior_scale"": 5.0}",Complete,,room_A,,
+Prophet,39,35.687,33.872,"{""changepoint_prior_scale"": 0.5, ""seasonality_prior_scale"": 10.0}",Complete,,room_A,,
+Prophet,0,9.792,11.809,"{""changepoint_prior_scale"": 0.001, ""seasonality_prior_scale"": 0.01}",Complete,,room_D,,
+Prophet,1,9.776,11.678,"{""changepoint_prior_scale"": 0.001, ""seasonality_prior_scale"": 0.1}",Complete,,room_D,,
+Prophet,2,9.78,11.687,"{""changepoint_prior_scale"": 0.001, ""seasonality_prior_scale"": 1.0}",Complete,,room_D,,
+Prophet,3,9.78,11.691,"{""changepoint_prior_scale"": 0.001, ""seasonality_prior_scale"": 5.0}",Complete,,room_D,,
+Prophet,4,9.78,11.693,"{""changepoint_prior_scale"": 0.001, ""seasonality_prior_scale"": 10.0}",Complete,,room_D,,
+Prophet,5,9.638,9.443,"{""changepoint_prior_scale"": 0.005, ""seasonality_prior_scale"": 0.01}",Complete,,room_D,,
+Prophet,6,9.63,9.307,"{""changepoint_prior_scale"": 0.005, ""seasonality_prior_scale"": 0.1}",Complete,,room_D,,
+Prophet,7,9.625,9.314,"{""changepoint_prior_scale"": 0.005, ""seasonality_prior_scale"": 1.0}",Complete,,room_D,,
+Prophet,8,9.637,9.31,"{""changepoint_prior_scale"": 0.005, ""seasonality_prior_scale"": 5.0}",Complete,,room_D,,
+Prophet,9,9.628,9.176,"{""changepoint_prior_scale"": 0.005, ""seasonality_prior_scale"": 10.0}",Complete,,room_D,,
+Prophet,10,9.184,9.045,"{""changepoint_prior_scale"": 0.01, ""seasonality_prior_scale"": 0.01}",Complete,,room_D,,
+Prophet,11,9.139,8.982,"{""changepoint_prior_scale"": 0.01, ""seasonality_prior_scale"": 0.1}",Complete,,room_D,,
+Prophet,12,9.15,8.895,"{""changepoint_prior_scale"": 0.01, ""seasonality_prior_scale"": 1.0}",Complete,,room_D,,
+Prophet,13,9.134,9.026,"{""changepoint_prior_scale"": 0.01, ""seasonality_prior_scale"": 5.0}",Complete,,room_D,,
+Prophet,14,9.144,9.036,"{""changepoint_prior_scale"": 0.01, ""seasonality_prior_scale"": 10.0}",Complete,,room_D,,
+Prophet,15,8.055,11.382,"{""changepoint_prior_scale"": 0.03, ""seasonality_prior_scale"": 0.01}",Complete,,room_D,,
+Prophet,16,8.016,11.24,"{""changepoint_prior_scale"": 0.03, ""seasonality_prior_scale"": 0.1}",Complete,,room_D,,
+Prophet,17,8.03,11.223,"{""changepoint_prior_scale"": 0.03, ""seasonality_prior_scale"": 1.0}",Complete,,room_D,,
+Prophet,18,8.007,11.273,"{""changepoint_prior_scale"": 0.03, ""seasonality_prior_scale"": 5.0}",Complete,,room_D,,
+Prophet,19,8.025,11.304,"{""changepoint_prior_scale"": 0.03, ""seasonality_prior_scale"": 10.0}",Complete,,room_D,,
+Prophet,20,7.715,12.969,"{""changepoint_prior_scale"": 0.05, ""seasonality_prior_scale"": 0.01}",Complete,,room_D,,
+Prophet,21,7.691,12.859,"{""changepoint_prior_scale"": 0.05, ""seasonality_prior_scale"": 0.1}",Complete,,room_D,,
+Prophet,22,7.684,12.867,"{""changepoint_prior_scale"": 0.05, ""seasonality_prior_scale"": 1.0}",Complete,,room_D,,
+Prophet,23,7.681,12.971,"{""changepoint_prior_scale"": 0.05, ""seasonality_prior_scale"": 5.0}",Complete,,room_D,,
+Prophet,24,7.683,12.976,"{""changepoint_prior_scale"": 0.05, ""seasonality_prior_scale"": 10.0}",Complete,,room_D,,
+Prophet,25,7.316,14.071,"{""changepoint_prior_scale"": 0.1, ""seasonality_prior_scale"": 0.01}",Complete,,room_D,,
+Prophet,26,7.279,14.006,"{""changepoint_prior_scale"": 0.1, ""seasonality_prior_scale"": 0.1}",Complete,,room_D,,
+Prophet,27,7.275,13.837,"{""changepoint_prior_scale"": 0.1, ""seasonality_prior_scale"": 1.0}",Complete,,room_D,,
+Prophet,28,7.292,13.863,"{""changepoint_prior_scale"": 0.1, ""seasonality_prior_scale"": 5.0}",Complete,,room_D,,
+Prophet,29,7.288,13.947,"{""changepoint_prior_scale"": 0.1, ""seasonality_prior_scale"": 10.0}",Complete,,room_D,,
+Prophet,30,6.916,13.217,"{""changepoint_prior_scale"": 0.3, ""seasonality_prior_scale"": 0.01}",Complete,,room_D,,
+Prophet,31,6.878,13.108,"{""changepoint_prior_scale"": 0.3, ""seasonality_prior_scale"": 0.1}",Complete,,room_D,,
+Prophet,32,6.883,13.066,"{""changepoint_prior_scale"": 0.3, ""seasonality_prior_scale"": 1.0}",Complete,,room_D,,
+Prophet,33,6.9,13.213,"{""changepoint_prior_scale"": 0.3, ""seasonality_prior_scale"": 5.0}",Complete,,room_D,,
+Prophet,34,6.896,13.201,"{""changepoint_prior_scale"": 0.3, ""seasonality_prior_scale"": 10.0}",Complete,,room_D,,
+Prophet,35,6.711,12.939,"{""changepoint_prior_scale"": 0.5, ""seasonality_prior_scale"": 0.01}",Complete,,room_D,,
+Prophet,36,6.7,12.84,"{""changepoint_prior_scale"": 0.5, ""seasonality_prior_scale"": 0.1}",Complete,,room_D,,
+Prophet,37,6.699,12.854,"{""changepoint_prior_scale"": 0.5, ""seasonality_prior_scale"": 1.0}",Complete,,room_D,,
+Prophet,38,6.695,12.803,"{""changepoint_prior_scale"": 0.5, ""seasonality_prior_scale"": 5.0}",Complete,,room_D,,
+Prophet,39,6.698,12.865,"{""changepoint_prior_scale"": 0.5, ""seasonality_prior_scale"": 10.0}",Complete,,room_D,,
+Prophet,0,3.155,3.924,"{""changepoint_prior_scale"": 0.001, ""seasonality_prior_scale"": 0.01}",Complete,,room_E,,
+Prophet,1,3.138,3.842,"{""changepoint_prior_scale"": 0.001, ""seasonality_prior_scale"": 0.1}",Complete,,room_E,,
+Prophet,2,3.14,3.85,"{""changepoint_prior_scale"": 0.001, ""seasonality_prior_scale"": 1.0}",Complete,,room_E,,
+Prophet,3,3.14,3.85,"{""changepoint_prior_scale"": 0.001, ""seasonality_prior_scale"": 5.0}",Complete,,room_E,,
+Prophet,4,3.14,3.85,"{""changepoint_prior_scale"": 0.001, ""seasonality_prior_scale"": 10.0}",Complete,,room_E,,
+Prophet,5,3.123,3.661,"{""changepoint_prior_scale"": 0.005, ""seasonality_prior_scale"": 0.01}",Complete,,room_E,,
+Prophet,6,3.092,3.573,"{""changepoint_prior_scale"": 0.005, ""seasonality_prior_scale"": 0.1}",Complete,,room_E,,
+Prophet,7,3.094,3.588,"{""changepoint_prior_scale"": 0.005, ""seasonality_prior_scale"": 1.0}",Complete,,room_E,,
+Prophet,8,3.09,3.568,"{""changepoint_prior_scale"": 0.005, ""seasonality_prior_scale"": 5.0}",Complete,,room_E,,
+Prophet,9,3.094,3.573,"{""changepoint_prior_scale"": 0.005, ""seasonality_prior_scale"": 10.0}",Complete,,room_E,,
+Prophet,10,3.127,3.646,"{""changepoint_prior_scale"": 0.01, ""seasonality_prior_scale"": 0.01}",Complete,,room_E,,
+Prophet,11,3.101,3.577,"{""changepoint_prior_scale"": 0.01, ""seasonality_prior_scale"": 0.1}",Complete,,room_E,,
+Prophet,12,3.097,3.556,"{""changepoint_prior_scale"": 0.01, ""seasonality_prior_scale"": 1.0}",Complete,,room_E,,
+Prophet,13,3.101,3.555,"{""changepoint_prior_scale"": 0.01, ""seasonality_prior_scale"": 5.0}",Complete,,room_E,,
+Prophet,14,3.1,3.556,"{""changepoint_prior_scale"": 0.01, ""seasonality_prior_scale"": 10.0}",Complete,,room_E,,
+Prophet,15,3.091,3.614,"{""changepoint_prior_scale"": 0.03, ""seasonality_prior_scale"": 0.01}",Complete,,room_E,,
+Prophet,16,3.062,3.532,"{""changepoint_prior_scale"": 0.03, ""seasonality_prior_scale"": 0.1}",Complete,,room_E,,
+Prophet,17,3.061,3.531,"{""changepoint_prior_scale"": 0.03, ""seasonality_prior_scale"": 1.0}",Complete,,room_E,,
+Prophet,18,3.062,3.531,"{""changepoint_prior_scale"": 0.03, ""seasonality_prior_scale"": 5.0}",Complete,,room_E,,
+Prophet,19,3.062,3.531,"{""changepoint_prior_scale"": 0.03, ""seasonality_prior_scale"": 10.0}",Complete,,room_E,,
+Prophet,20,3.034,3.657,"{""changepoint_prior_scale"": 0.05, ""seasonality_prior_scale"": 0.01}",Complete,,room_E,,
+Prophet,21,3.002,3.577,"{""changepoint_prior_scale"": 0.05, ""seasonality_prior_scale"": 0.1}",Complete,,room_E,,
+Prophet,22,3.005,3.584,"{""changepoint_prior_scale"": 0.05, ""seasonality_prior_scale"": 1.0}",Complete,,room_E,,
+Prophet,23,3.009,3.573,"{""changepoint_prior_scale"": 0.05, ""seasonality_prior_scale"": 5.0}",Complete,,room_E,,
+Prophet,24,2.999,3.593,"{""changepoint_prior_scale"": 0.05, ""seasonality_prior_scale"": 10.0}",Complete,,room_E,,
+Prophet,25,2.926,3.814,"{""changepoint_prior_scale"": 0.1, ""seasonality_prior_scale"": 0.01}",Complete,,room_E,,
+Prophet,26,2.898,3.823,"{""changepoint_prior_scale"": 0.1, ""seasonality_prior_scale"": 0.1}",Complete,,room_E,,
+Prophet,27,2.894,3.824,"{""changepoint_prior_scale"": 0.1, ""seasonality_prior_scale"": 1.0}",Complete,,room_E,,
+Prophet,28,2.901,3.817,"{""changepoint_prior_scale"": 0.1, ""seasonality_prior_scale"": 5.0}",Complete,,room_E,,
+Prophet,29,2.901,3.813,"{""changepoint_prior_scale"": 0.1, ""seasonality_prior_scale"": 10.0}",Complete,,room_E,,
+Prophet,30,2.876,3.985,"{""changepoint_prior_scale"": 0.3, ""seasonality_prior_scale"": 0.01}",Complete,,room_E,,
+Prophet,31,2.845,3.969,"{""changepoint_prior_scale"": 0.3, ""seasonality_prior_scale"": 0.1}",Complete,,room_E,,
+Prophet,32,2.845,3.97,"{""changepoint_prior_scale"": 0.3, ""seasonality_prior_scale"": 1.0}",Complete,,room_E,,
+Prophet,33,2.846,3.967,"{""changepoint_prior_scale"": 0.3, ""seasonality_prior_scale"": 5.0}",Complete,,room_E,,
+Prophet,34,2.846,3.96,"{""changepoint_prior_scale"": 0.3, ""seasonality_prior_scale"": 10.0}",Complete,,room_E,,
+Prophet,35,2.855,4.043,"{""changepoint_prior_scale"": 0.5, ""seasonality_prior_scale"": 0.01}",Complete,,room_E,,
+Prophet,36,2.823,4.009,"{""changepoint_prior_scale"": 0.5, ""seasonality_prior_scale"": 0.1}",Complete,,room_E,,
+Prophet,37,2.825,4.011,"{""changepoint_prior_scale"": 0.5, ""seasonality_prior_scale"": 1.0}",Complete,,room_E,,
+Prophet,38,2.823,4.014,"{""changepoint_prior_scale"": 0.5, ""seasonality_prior_scale"": 5.0}",Complete,,room_E,,
+Prophet,39,2.824,4.008,"{""changepoint_prior_scale"": 0.5, ""seasonality_prior_scale"": 10.0}",Complete,,room_E,,
+SARIMAX,0,3.895,5.181,"{""order"": [1, 0, 0], ""seasonal_order"": [0, 1, 0, 7]}",Complete,,room_E,"[4.778668730573538, 5.582371958066929]",False
+SARIMAX,1,2.979,3.501,"{""order"": [1, 0, 0], ""seasonal_order"": [0, 1, 1, 7]}",Complete,,room_E,"[3.106051450717699, 3.89640128103791]",True
+SARIMAX,2,3.0,3.505,"{""order"": [1, 0, 0], ""seasonal_order"": [0, 1, 2, 7]}",Complete,,room_E,"[3.1046531783274878, 3.9055626662088994]",False
+SARIMAX,3,3.487,4.789,"{""order"": [1, 0, 0], ""seasonal_order"": [1, 1, 0, 7]}",Complete,,room_E,"[3.654496996854347, 5.9229439445684635]",False
+SARIMAX,4,2.979,3.501,"{""order"": [1, 0, 0], ""seasonal_order"": [1, 1, 1, 7]}",Complete,,room_E,"[3.1060417580606905, 3.8964649168658094]",False
+SARIMAX,5,3.004,3.51,"{""order"": [1, 0, 0], ""seasonal_order"": [1, 1, 2, 7]}",Complete,,room_E,"[3.105632345186788, 3.9138140327420596]",False
+SARIMAX,6,2.995,3.529,"{""order"": [1, 0, 0], ""seasonal_order"": [2, 1, 1, 7]}",Complete,,room_E,"[3.101940821110479, 3.956071187791029]",False
+SARIMAX,7,3.882,5.194,"{""order"": [1, 0, 1], ""seasonal_order"": [0, 1, 0, 7]}",Complete,,room_E,"[4.812785346957967, 5.574756092726209]",False
+SARIMAX,8,2.902,3.488,"{""order"": [1, 0, 1], ""seasonal_order"": [0, 1, 1, 7]}",Complete,,room_E,"[3.2796216205860684, 3.6969818873874365]",False
+SARIMAX,9,2.937,3.49,"{""order"": [1, 0, 1], ""seasonal_order"": [0, 1, 2, 7]}",Complete,,room_E,"[3.2502109886351738, 3.7303568634858824]",False
+SARIMAX,10,3.459,4.79,"{""order"": [1, 0, 1], ""seasonal_order"": [1, 1, 0, 7]}",Complete,,room_E,"[3.6611810625379104, 5.9187064242743865]",False
+SARIMAX,11,2.902,3.488,"{""order"": [1, 0, 1], ""seasonal_order"": [1, 1, 1, 7]}",Complete,,room_E,"[3.2795060389298785, 3.6971073586188643]",False
+SARIMAX,12,2.944,3.493,"{""order"": [1, 0, 1], ""seasonal_order"": [1, 1, 2, 7]}",Complete,,room_E,"[3.2692729303328805, 3.715979026818718]",False
+SARIMAX,13,2.939,3.487,"{""order"": [1, 0, 1], ""seasonal_order"": [2, 1, 1, 7]}",Complete,,room_E,"[3.2504417971739303, 3.7241509416012453]",False
+SARIMAX,14,3.848,5.212,"{""order"": [1, 0, 2], ""seasonal_order"": [0, 1, 0, 7]}",Complete,,room_E,"[4.8194662247135325, 5.604515512760876]",False
+SARIMAX,15,2.889,3.528,"{""order"": [1, 0, 2], ""seasonal_order"": [0, 1, 1, 7]}",Complete,,room_E,"[3.316003376007307, 3.740056134067719]",False
+SARIMAX,16,2.915,3.513,"{""order"": [1, 0, 2], ""seasonal_order"": [0, 1, 2, 7]}",Complete,,room_E,"[3.27497242733887, 3.750444906274408]",False
+SARIMAX,17,3.443,4.796,"{""order"": [1, 0, 2], ""seasonal_order"": [1, 1, 0, 7]}",Complete,,room_E,"[3.6639770027893785, 5.927615876743385]",False
+SARIMAX,18,2.889,3.528,"{""order"": [1, 0, 2], ""seasonal_order"": [1, 1, 1, 7]}",Complete,,room_E,"[3.3156896845129453, 3.7402553613543237]",False
+SARIMAX,19,2.919,3.533,"{""order"": [1, 0, 2], ""seasonal_order"": [1, 1, 2, 7]}",Complete,,room_E,"[3.308496306553499, 3.7573561981965655]",False
+SARIMAX,20,2.926,3.559,"{""order"": [1, 0, 2], ""seasonal_order"": [2, 1, 1, 7]}",Complete,,room_E,"[3.2621294218194357, 3.85543298832095]",False
+SARIMAX,21,4.472,8.164,"{""order"": [1, 1, 0], ""seasonal_order"": [0, 1, 0, 7]}",Complete,,room_E,"[8.593835516201812, 7.7342798449716454]",False
+SARIMAX,22,3.388,7.958,"{""order"": [1, 1, 0], ""seasonal_order"": [0, 1, 1, 7]}",Complete,,room_E,"[5.4181748685577436, 10.496917786886195]",False
+SARIMAX,23,3.407,8.582,"{""order"": [1, 1, 0], ""seasonal_order"": [0, 1, 2, 7]}",Complete,,room_E,"[5.420608402321659, 11.743066272200148]",False
+SARIMAX,24,4.051,10.12,"{""order"": [1, 1, 0], ""seasonal_order"": [1, 1, 0, 7]}",Complete,,room_E,"[8.2727504193176, 11.967508699765293]",False
+SARIMAX,25,3.388,7.961,"{""order"": [1, 1, 0], ""seasonal_order"": [1, 1, 1, 7]}",Complete,,room_E,"[5.418415962261402, 10.504361070760416]",False
+SARIMAX,26,3.405,8.597,"{""order"": [1, 1, 0], ""seasonal_order"": [1, 1, 2, 7]}",Complete,,room_E,"[5.380040427617585, 11.81437069070063]",False
+SARIMAX,27,3.405,8.549,"{""order"": [1, 1, 0], ""seasonal_order"": [2, 1, 1, 7]}",Complete,,room_E,"[5.344542015848583, 11.75353077612387]",False
+SARIMAX,28,3.829,5.269,"{""order"": [1, 1, 1], ""seasonal_order"": [0, 1, 0, 7]}",Complete,,room_E,"[4.844258268367621, 5.6944381919936715]",False
+SARIMAX,29,2.874,4.025,"{""order"": [1, 1, 1], ""seasonal_order"": [0, 1, 1, 7]}",Complete,,room_E,"[3.0556073624608038, 4.993748283832834]",False
+SARIMAX,30,2.92,4.024,"{""order"": [1, 1, 1], ""seasonal_order"": [0, 1, 2, 7]}",Complete,,room_E,"[3.0561454209467995, 4.992097516214332]",False
+SARIMAX,31,3.459,4.872,"{""order"": [1, 1, 1], ""seasonal_order"": [1, 1, 0, 7]}",Complete,,room_E,"[3.6339911981620996, 6.110662925300715]",False
+SARIMAX,32,2.874,4.025,"{""order"": [1, 1, 1], ""seasonal_order"": [1, 1, 1, 7]}",Complete,,room_E,"[3.0556162732693077, 4.993623158822625]",False
+SARIMAX,33,2.919,4.028,"{""order"": [1, 1, 1], ""seasonal_order"": [1, 1, 2, 7]}",Complete,,room_E,"[3.054928061073535, 5.001872247366682]",False
+SARIMAX,34,2.931,4.102,"{""order"": [1, 1, 1], ""seasonal_order"": [2, 1, 1, 7]}",Complete,,room_E,"[3.055076483459813, 5.148066099392429]",False
+SARIMAX,35,3.893,5.154,"{""order"": [2, 0, 0], ""seasonal_order"": [0, 1, 0, 7]}",Complete,,room_E,"[4.758802063179876, 5.5488715371519515]",False
+SARIMAX,36,2.974,3.488,"{""order"": [2, 0, 0], ""seasonal_order"": [0, 1, 1, 7]}",Complete,,room_E,"[3.1045868746379455, 3.8706668065551098]",False
+SARIMAX,37,2.99,3.492,"{""order"": [2, 0, 0], ""seasonal_order"": [0, 1, 2, 7]}",Complete,,room_E,"[3.102950052873545, 3.881024241796516]",False
+SARIMAX,38,3.483,4.776,"{""order"": [2, 0, 0], ""seasonal_order"": [1, 1, 0, 7]}",Complete,,room_E,"[3.6332861705384536, 5.919416158980175]",False
+SARIMAX,39,2.974,3.487,"{""order"": [2, 0, 0], ""seasonal_order"": [1, 1, 1, 7]}",Complete,,room_E,"[3.1049298173373487, 3.8690321462797694]",False
+SARIMAX,40,2.994,3.496,"{""order"": [2, 0, 0], ""seasonal_order"": [1, 1, 2, 7]}",Complete,,room_E,"[3.103441107537843, 3.8893180829241136]",False
+SARIMAX,41,2.983,3.516,"{""order"": [2, 0, 0], ""seasonal_order"": [2, 1, 1, 7]}",Complete,,room_E,"[3.1020366339315673, 3.929661093313056]",False
+SARIMAX,42,3.853,5.22,"{""order"": [2, 0, 1], ""seasonal_order"": [0, 1, 0, 7]}",Complete,,room_E,"[4.814709379100838, 5.624319899782926]",False
+SARIMAX,43,2.886,3.524,"{""order"": [2, 0, 1], ""seasonal_order"": [0, 1, 1, 7]}",Complete,,room_E,"[3.3056142874808367, 3.7416639098063884]",False
+SARIMAX,44,2.922,3.516,"{""order"": [2, 0, 1], ""seasonal_order"": [0, 1, 2, 7]}",Complete,,room_E,"[3.2669735921349234, 3.7642603841325184]",False
+SARIMAX,45,3.442,4.796,"{""order"": [2, 0, 1], ""seasonal_order"": [1, 1, 0, 7]}",Complete,,room_E,"[3.6663157375580906, 5.925888862863067]",False
+SARIMAX,46,2.886,3.524,"{""order"": [2, 0, 1], ""seasonal_order"": [1, 1, 1, 7]}",Complete,,room_E,"[3.3055559409183037, 3.7417649215108466]",False
+SARIMAX,47,2.926,3.533,"{""order"": [2, 0, 1], ""seasonal_order"": [1, 1, 2, 7]}",Complete,,room_E,"[3.3004886791387866, 3.7655928645664387]",False
+SARIMAX,48,2.925,3.56,"{""order"": [2, 0, 1], ""seasonal_order"": [2, 1, 1, 7]}",Complete,,room_E,"[3.2624932547142347, 3.8574285391236716]",False
+SARIMAX,49,3.841,5.258,"{""order"": [2, 0, 2], ""seasonal_order"": [0, 1, 0, 7]}",Complete,,room_E,"[4.8213721987890015, 5.694701535637547]",False
+SARIMAX,50,2.893,3.52,"{""order"": [2, 0, 2], ""seasonal_order"": [0, 1, 1, 7]}",Complete,,room_E,"[3.3148144751241997, 3.7254578962509175]",False
+SARIMAX,51,2.917,3.511,"{""order"": [2, 0, 2], ""seasonal_order"": [0, 1, 2, 7]}",Complete,,room_E,"[3.272684332077904, 3.749367046527762]",False
+SARIMAX,52,3.457,4.804,"{""order"": [2, 0, 2], ""seasonal_order"": [1, 1, 0, 7]}",Complete,,room_E,"[3.673697241506854, 5.934443769795566]",False
+SARIMAX,53,2.893,3.52,"{""order"": [2, 0, 2], ""seasonal_order"": [1, 1, 1, 7]}",Complete,,room_E,"[3.3147121055542215, 3.7249836806598076]",False
+SARIMAX,54,2.923,3.53,"{""order"": [2, 0, 2], ""seasonal_order"": [1, 1, 2, 7]}",Complete,,room_E,"[3.3074097502248208, 3.752025487854479]",False
+SARIMAX,55,2.92,3.553,"{""order"": [2, 0, 2], ""seasonal_order"": [2, 1, 1, 7]}",Complete,,room_E,"[3.252415048246885, 3.8539767452028952]",False
+SARIMAX,56,3.828,5.249,"{""order"": [2, 1, 1], ""seasonal_order"": [0, 1, 0, 7]}",Complete,,room_E,"[4.832598569267709, 5.665380188966522]",False
+SARIMAX,57,2.874,4.036,"{""order"": [2, 1, 1], ""seasonal_order"": [0, 1, 1, 7]}",Complete,,room_E,"[3.0556533217802815, 5.017295513920387]",False
+SARIMAX,58,2.917,4.063,"{""order"": [2, 1, 1], ""seasonal_order"": [0, 1, 2, 7]}",Complete,,room_E,"[3.0955365025661186, 5.0303507629139474]",False
+SARIMAX,59,3.456,4.861,"{""order"": [2, 1, 1], ""seasonal_order"": [1, 1, 0, 7]}",Complete,,room_E,"[3.61528129540956, 6.107086971508754]",False
+SARIMAX,60,2.874,4.036,"{""order"": [2, 1, 1], ""seasonal_order"": [1, 1, 1, 7]}",Complete,,room_E,"[3.0556738861599193, 5.017287758506425]",False
+SARIMAX,61,2.914,4.033,"{""order"": [2, 1, 1], ""seasonal_order"": [1, 1, 2, 7]}",Complete,,room_E,"[3.0566932745186204, 5.009654913795828]",False
+SARIMAX,62,2.915,4.078,"{""order"": [2, 1, 1], ""seasonal_order"": [2, 1, 1, 7]}",Complete,,room_E,"[3.1046574606085517, 5.052202431436233]",False
+SARIMAX,63,3.838,5.118,"{""order"": [3, 0, 1], ""seasonal_order"": [0, 1, 0, 7]}",Complete,,room_E,"[4.773531690497281, 5.463358326357571]",False
+SARIMAX,64,2.889,3.489,"{""order"": [3, 0, 1], ""seasonal_order"": [0, 1, 1, 7]}",Complete,,room_E,"[3.2929006900571194, 3.685516132813244]",False
+SARIMAX,65,2.918,3.492,"{""order"": [3, 0, 1], ""seasonal_order"": [0, 1, 2, 7]}",Complete,,room_E,"[3.2563875810374445, 3.727351257875249]",False
+SARIMAX,66,3.445,4.826,"{""order"": [3, 0, 1], ""seasonal_order"": [1, 1, 0, 7]}",Complete,,room_E,"[3.7032461716973493, 5.94862448881667]",False
+SARIMAX,67,2.889,3.491,"{""order"": [3, 0, 1], ""seasonal_order"": [1, 1, 1, 7]}",Complete,,room_E,"[3.296820744521737, 3.685662421543736]",False
+SARIMAX,68,2.914,3.497,"{""order"": [3, 0, 1], ""seasonal_order"": [1, 1, 2, 7]}",Complete,,room_E,"[3.2860057475508055, 3.707589540118228]",False
+SARIMAX,69,2.914,3.547,"{""order"": [3, 0, 1], ""seasonal_order"": [2, 1, 1, 7]}",Complete,,room_E,"[3.25647635872438, 3.838432715529775]",False
+SARIMAX,70,3.591,4.713,"{""order"": [3, 0, 2], ""seasonal_order"": [0, 1, 0, 7]}",Complete,,room_E,"[4.841228044287457, 4.585635789584981]",False
+SARIMAX,71,2.884,3.5,"{""order"": [3, 0, 2], ""seasonal_order"": [0, 1, 1, 7]}",Complete,,room_E,"[3.2712230128904913, 3.728237085940101]",False
+SARIMAX,72,2.92,3.542,"{""order"": [3, 0, 2], ""seasonal_order"": [0, 1, 2, 7]}",Complete,,room_E,"[3.2545591823708775, 3.829643876462578]",False
+SARIMAX,73,3.388,4.895,"{""order"": [3, 0, 2], ""seasonal_order"": [1, 1, 0, 7]}",Complete,,room_E,"[3.746623273974678, 6.042833266147106]",False
+SARIMAX,74,2.884,3.45,"{""order"": [3, 0, 2], ""seasonal_order"": [1, 1, 1, 7]}",Complete,,room_E,"[3.1691299340991477, 3.7310855588450718]",False
+SARIMAX,75,2.929,3.483,"{""order"": [3, 0, 2], ""seasonal_order"": [1, 1, 2, 7]}",Complete,,room_E,"[3.1759273713953426, 3.790718123747436]",False
+SARIMAX,76,2.933,3.491,"{""order"": [3, 0, 2], ""seasonal_order"": [2, 1, 1, 7]}",Complete,,room_E,"[3.1636293712169197, 3.817945411501115]",False
+SARIMAX,0,7.43,15.511,"{""order"": [1, 0, 0], ""seasonal_order"": [0, 1, 0, 7]}",Complete,,room_D,"[10.505418815914245, 20.516091580588398]",False
+SARIMAX,1,5.94,12.957,"{""order"": [1, 0, 0], ""seasonal_order"": [0, 1, 1, 7]}",Complete,,room_D,"[8.392047192885604, 17.521267560865297]",False
+SARIMAX,2,5.968,13.023,"{""order"": [1, 0, 0], ""seasonal_order"": [0, 1, 2, 7]}",Complete,,room_D,"[8.50481065426388, 17.541809094375413]",False
+SARIMAX,3,6.484,14.729,"{""order"": [1, 0, 0], ""seasonal_order"": [1, 1, 0, 7]}",Complete,,room_D,"[9.633730208816267, 19.82444880788364]",False
+SARIMAX,4,5.95,13.023,"{""order"": [1, 0, 0], ""seasonal_order"": [1, 1, 1, 7]}",Complete,,room_D,"[8.523943294482626, 17.52181252927621]",False
+SARIMAX,5,5.941,12.993,"{""order"": [1, 0, 0], ""seasonal_order"": [1, 1, 2, 7]}",Complete,,room_D,"[8.463968019842518, 17.521294905989254]",False
+SARIMAX,6,5.964,13.029,"{""order"": [1, 0, 0], ""seasonal_order"": [2, 1, 1, 7]}",Complete,,room_D,"[8.504725208520629, 17.554184907321364]",False
+SARIMAX,7,7.415,15.617,"{""order"": [1, 0, 1], ""seasonal_order"": [0, 1, 0, 7]}",Complete,,room_D,"[10.761176942364429, 20.472727443879794]",False
+SARIMAX,8,5.825,13.957,"{""order"": [1, 0, 1], ""seasonal_order"": [0, 1, 1, 7]}",Complete,,room_D,"[8.315764841084796, 19.597455647815604]",True
+SARIMAX,9,5.854,13.959,"{""order"": [1, 0, 1], ""seasonal_order"": [0, 1, 2, 7]}",Complete,,room_D,"[8.380878920554688, 19.536668365488577]",False
+SARIMAX,10,6.472,14.867,"{""order"": [1, 0, 1], ""seasonal_order"": [1, 1, 0, 7]}",Complete,,room_D,"[9.725510643838868, 20.00871438253798]",False
+SARIMAX,11,5.824,13.957,"{""order"": [1, 0, 1], ""seasonal_order"": [1, 1, 1, 7]}",Complete,,room_D,"[8.316710480819177, 19.598254427141903]",False
+SARIMAX,12,5.829,13.964,"{""order"": [1, 0, 1], ""seasonal_order"": [1, 1, 2, 7]}",Complete,,room_D,"[8.3586834062953, 19.569877215574103]",False
+SARIMAX,13,5.839,13.953,"{""order"": [1, 0, 1], ""seasonal_order"": [2, 1, 1, 7]}",Complete,,room_D,"[8.400390098398193, 19.504930573427437]",False
+SARIMAX,14,7.402,15.598,"{""order"": [1, 0, 2], ""seasonal_order"": [0, 1, 0, 7]}",Complete,,room_D,"[10.754285201540847, 20.44263961057844]",False
+SARIMAX,15,5.734,14.892,"{""order"": [1, 0, 2], ""seasonal_order"": [0, 1, 1, 7]}",Complete,,room_D,"[10.121517554821388, 19.662074539465614]",False
+SARIMAX,16,5.769,14.795,"{""order"": [1, 0, 2], ""seasonal_order"": [0, 1, 2, 7]}",Complete,,room_D,"[9.913275885269488, 19.67714557922739]",False
+SARIMAX,17,6.46,14.858,"{""order"": [1, 0, 2], ""seasonal_order"": [1, 1, 0, 7]}",Complete,,room_D,"[9.707122108082215, 20.008554761793164]",False
+SARIMAX,18,5.734,14.891,"{""order"": [1, 0, 2], ""seasonal_order"": [1, 1, 1, 7]}",Complete,,room_D,"[10.119193376573627, 19.663622176433464]",False
+SARIMAX,19,5.741,14.85,"{""order"": [1, 0, 2], ""seasonal_order"": [1, 1, 2, 7]}",Complete,,room_D,"[10.034398618992887, 19.664940231065547]",False
+SARIMAX,20,5.747,14.712,"{""order"": [1, 0, 2], ""seasonal_order"": [2, 1, 1, 7]}",Complete,,room_D,"[9.78566507829316, 19.63770781533781]",False
+SARIMAX,21,8.579,22.182,"{""order"": [1, 1, 0], ""seasonal_order"": [0, 1, 0, 7]}",Complete,,room_D,"[26.37770478180536, 17.986526227490614]",False
+SARIMAX,22,6.553,30.459,"{""order"": [1, 1, 0], ""seasonal_order"": [0, 1, 1, 7]}",Complete,,room_D,"[25.1021206785135, 35.8153650505226]",False
+SARIMAX,23,6.569,28.643,"{""order"": [1, 1, 0], ""seasonal_order"": [0, 1, 2, 7]}",Complete,,room_D,"[23.87311678139139, 33.413379271245134]",False
+SARIMAX,24,7.645,40.299,"{""order"": [1, 1, 0], ""seasonal_order"": [1, 1, 0, 7]}",Complete,,room_D,"[22.303450227366614, 58.295367919048054]",False
+SARIMAX,25,6.552,30.399,"{""order"": [1, 1, 0], ""seasonal_order"": [1, 1, 1, 7]}",Complete,,room_D,"[25.078812235459626, 35.718840150609616]",False
+SARIMAX,26,6.54,29.221,"{""order"": [1, 1, 0], ""seasonal_order"": [1, 1, 2, 7]}",Complete,,room_D,"[24.59932388514813, 33.84307941452549]",False
+SARIMAX,27,6.575,28.999,"{""order"": [1, 1, 0], ""seasonal_order"": [2, 1, 1, 7]}",Complete,,room_D,"[24.363460725410174, 33.63485229226929]",False
+SARIMAX,28,7.344,17.769,"{""order"": [1, 1, 1], ""seasonal_order"": [0, 1, 0, 7]}",Complete,,room_D,"[11.4282991891567, 24.10890807115656]",False
+SARIMAX,29,5.706,19.36,"{""order"": [1, 1, 1], ""seasonal_order"": [0, 1, 1, 7]}",Complete,,room_D,"[15.477320893944011, 23.241845975979285]",False
+SARIMAX,30,5.738,19.346,"{""order"": [1, 1, 1], ""seasonal_order"": [0, 1, 2, 7]}",Complete,,room_D,"[15.476578206772487, 23.2164146730977]",False
+SARIMAX,31,6.432,17.666,"{""order"": [1, 1, 1], ""seasonal_order"": [1, 1, 0, 7]}",Complete,,room_D,"[11.661171138061942, 23.67059699688736]",False
+SARIMAX,32,5.706,19.36,"{""order"": [1, 1, 1], ""seasonal_order"": [1, 1, 1, 7]}",Complete,,room_D,"[15.477619121453744, 23.241846418166933]",False
+SARIMAX,33,5.723,19.37,"{""order"": [1, 1, 1], ""seasonal_order"": [1, 1, 2, 7]}",Complete,,room_D,"[15.571399171935386, 23.16830613013453]",False
+SARIMAX,34,5.726,19.411,"{""order"": [1, 1, 1], ""seasonal_order"": [2, 1, 1, 7]}",Complete,,room_D,"[15.5741573576565, 23.247730138320694]",False
+SARIMAX,35,7.421,15.578,"{""order"": [2, 0, 0], ""seasonal_order"": [0, 1, 0, 7]}",Complete,,room_D,"[10.720358098201565, 20.436619748126372]",False
+SARIMAX,36,5.9,12.981,"{""order"": [2, 0, 0], ""seasonal_order"": [0, 1, 1, 7]}",Complete,,room_D,"[8.380572902508352, 17.580816850170297]",False
+SARIMAX,37,5.922,13.022,"{""order"": [2, 0, 0], ""seasonal_order"": [0, 1, 2, 7]}",Complete,,room_D,"[8.480887190340214, 17.563149304408416]",False
+SARIMAX,38,6.493,14.808,"{""order"": [2, 0, 0], ""seasonal_order"": [1, 1, 0, 7]}",Complete,,room_D,"[9.682771341205314, 19.933572122792338]",False
+SARIMAX,39,5.9,12.979,"{""order"": [2, 0, 0], ""seasonal_order"": [1, 1, 1, 7]}",Complete,,room_D,"[8.38024003901264, 17.578520699864086]",False
+SARIMAX,40,5.891,12.991,"{""order"": [2, 0, 0], ""seasonal_order"": [1, 1, 2, 7]}",Complete,,room_D,"[8.432024077328089, 17.54998189357168]",False
+SARIMAX,41,5.925,13.031,"{""order"": [2, 0, 0], ""seasonal_order"": [2, 1, 1, 7]}",Complete,,room_D,"[8.48157154740794, 17.58021594228648]",False
+SARIMAX,42,7.311,15.425,"{""order"": [2, 0, 1], ""seasonal_order"": [0, 1, 0, 7]}",Complete,,room_D,"[10.398253515314222, 20.452708961144705]",False
+SARIMAX,43,5.698,15.126,"{""order"": [2, 0, 1], ""seasonal_order"": [0, 1, 1, 7]}",Complete,,room_D,"[10.591731128570673, 19.66074766296546]",False
+SARIMAX,44,5.73,15.134,"{""order"": [2, 0, 1], ""seasonal_order"": [0, 1, 2, 7]}",Complete,,room_D,"[10.584247759900244, 19.683013813885683]",False
+SARIMAX,45,6.452,14.865,"{""order"": [2, 0, 1], ""seasonal_order"": [1, 1, 0, 7]}",Complete,,room_D,"[9.720256551974076, 20.009164288231215]",False
+SARIMAX,46,5.697,15.128,"{""order"": [2, 0, 1], ""seasonal_order"": [1, 1, 1, 7]}",Complete,,room_D,"[10.592726551204564, 19.662953815679323]",False
+SARIMAX,47,5.714,15.161,"{""order"": [2, 0, 1], ""seasonal_order"": [1, 1, 2, 7]}",Complete,,room_D,"[10.669024619724318, 19.652503795478285]",False
+SARIMAX,48,5.731,15.061,"{""order"": [2, 0, 1], ""seasonal_order"": [2, 1, 1, 7]}",Complete,,room_D,"[10.440963737826763, 19.680455313967983]",False
+SARIMAX,49,7.125,15.351,"{""order"": [2, 0, 2], ""seasonal_order"": [0, 1, 0, 7]}",Complete,,room_D,"[11.675695255869606, 19.02596864770368]",False
+SARIMAX,50,5.719,15.006,"{""order"": [2, 0, 2], ""seasonal_order"": [0, 1, 1, 7]}",Complete,,room_D,"[10.341234613232034, 19.671060836491446]",False
+SARIMAX,51,5.757,14.975,"{""order"": [2, 0, 2], ""seasonal_order"": [0, 1, 2, 7]}",Complete,,room_D,"[10.238020159863053, 19.711591867626794]",False
+SARIMAX,52,6.436,14.423,"{""order"": [2, 0, 2], ""seasonal_order"": [1, 1, 0, 7]}",Complete,,room_D,"[9.719412556940055, 19.126682320170605]",False
+SARIMAX,53,5.719,14.999,"{""order"": [2, 0, 2], ""seasonal_order"": [1, 1, 1, 7]}",Complete,,room_D,"[10.328165798604052, 19.66985465593311]",False
+SARIMAX,54,5.736,15.039,"{""order"": [2, 0, 2], ""seasonal_order"": [1, 1, 2, 7]}",Complete,,room_D,"[10.39230607973168, 19.685386097567196]",False
+SARIMAX,55,5.742,14.89,"{""order"": [2, 0, 2], ""seasonal_order"": [2, 1, 1, 7]}",Complete,,room_D,"[10.079772558392328, 19.700363658785143]",False
+SARIMAX,56,7.338,17.816,"{""order"": [2, 1, 1], ""seasonal_order"": [0, 1, 0, 7]}",Complete,,room_D,"[11.555219613203484, 24.07769817307145]",False
+SARIMAX,57,5.719,19.223,"{""order"": [2, 1, 1], ""seasonal_order"": [0, 1, 1, 7]}",Complete,,room_D,"[15.205965618441045, 23.240467960738453]",False
+SARIMAX,58,5.747,19.237,"{""order"": [2, 1, 1], ""seasonal_order"": [0, 1, 2, 7]}",Complete,,room_D,"[15.268321613030343, 23.205411584279403]",False
+SARIMAX,59,6.44,17.769,"{""order"": [2, 1, 1], ""seasonal_order"": [1, 1, 0, 7]}",Complete,,room_D,"[11.696397152458793, 23.84252510628491]",False
+SARIMAX,60,5.719,19.223,"{""order"": [2, 1, 1], ""seasonal_order"": [1, 1, 1, 7]}",Complete,,room_D,"[15.205584482107634, 23.240573274663184]",False
+SARIMAX,61,5.738,19.242,"{""order"": [2, 1, 1], ""seasonal_order"": [1, 1, 2, 7]}",Complete,,room_D,"[15.329760271029686, 23.15338137359388]",False
+SARIMAX,62,5.749,19.284,"{""order"": [2, 1, 1], ""seasonal_order"": [2, 1, 1, 7]}",Complete,,room_D,"[15.348529293664708, 23.219476629115277]",False
+SARIMAX,63,7.424,15.674,"{""order"": [3, 0, 1], ""seasonal_order"": [0, 1, 0, 7]}",Complete,,room_D,"[10.860684187139482, 20.487886581993337]",False
+SARIMAX,64,5.71,14.961,"{""order"": [3, 0, 1], ""seasonal_order"": [0, 1, 1, 7]}",Complete,,room_D,"[10.259116536237855, 19.662211992258335]",False
+SARIMAX,65,5.739,14.949,"{""order"": [3, 0, 1], ""seasonal_order"": [0, 1, 2, 7]}",Complete,,room_D,"[10.191237422669673, 19.707162707716098]",False
+SARIMAX,66,6.484,14.894,"{""order"": [3, 0, 1], ""seasonal_order"": [1, 1, 0, 7]}",Complete,,room_D,"[9.744476134447149, 20.042749181057268]",False
+SARIMAX,67,5.712,14.991,"{""order"": [3, 0, 1], ""seasonal_order"": [1, 1, 1, 7]}",Complete,,room_D,"[10.304726726749566, 19.677661176314096]",False
+SARIMAX,68,5.729,14.975,"{""order"": [3, 0, 1], ""seasonal_order"": [1, 1, 2, 7]}",Complete,,room_D,"[10.27945154951465, 19.670338764695984]",False
+SARIMAX,69,5.76,14.875,"{""order"": [3, 0, 1], ""seasonal_order"": [2, 1, 1, 7]}",Complete,,room_D,"[10.032778934955251, 19.716938943023056]",False
+SARIMAX,70,7.05,16.324,"{""order"": [3, 0, 2], ""seasonal_order"": [0, 1, 0, 7]}",Complete,,room_D,"[11.268420477156198, 21.379308127918385]",False
+SARIMAX,71,5.716,15.026,"{""order"": [3, 0, 2], ""seasonal_order"": [0, 1, 1, 7]}",Complete,,room_D,"[10.40032528571302, 19.652597305102372]",False
+SARIMAX,72,5.763,14.983,"{""order"": [3, 0, 2], ""seasonal_order"": [0, 1, 2, 7]}",Complete,,room_D,"[10.238312369335224, 19.727629484362772]",False
+SARIMAX,73,6.32,14.841,"{""order"": [3, 0, 2], ""seasonal_order"": [1, 1, 0, 7]}",Complete,,room_D,"[9.327051992407014, 20.354789120900815]",False
+SARIMAX,74,5.73,15.04,"{""order"": [3, 0, 2], ""seasonal_order"": [1, 1, 1, 7]}",Complete,,room_D,"[10.400070850494279, 19.68081154551487]",False
+SARIMAX,75,5.744,15.016,"{""order"": [3, 0, 2], ""seasonal_order"": [1, 1, 2, 7]}",Complete,,room_D,"[10.352341166984301, 19.679555480742867]",False
+SARIMAX,76,5.764,14.913,"{""order"": [3, 0, 2], ""seasonal_order"": [2, 1, 1, 7]}",Complete,,room_D,"[10.099438791286925, 19.726524992886972]",False
+SARIMAX,0,48.057,59.613,"{""order"": [1, 0, 0], ""seasonal_order"": [0, 1, 0, 7]}",Complete,,room_A,"[61.46177833796906, 57.76397506375318]",False
+SARIMAX,1,41.368,43.338,"{""order"": [1, 0, 0], ""seasonal_order"": [0, 1, 1, 7]}",Complete,,room_A,"[38.785836186211654, 47.8896593231075]",False
+SARIMAX,2,41.755,41.404,"{""order"": [1, 0, 0], ""seasonal_order"": [0, 1, 2, 7]}",Complete,,room_A,"[38.860150586064286, 43.94792109331497]",False
+SARIMAX,3,44.498,52.451,"{""order"": [1, 0, 0], ""seasonal_order"": [1, 1, 0, 7]}",Complete,,room_A,"[49.419543641066944, 55.482861163398326]",False
+SARIMAX,4,41.572,41.16,"{""order"": [1, 0, 0], ""seasonal_order"": [1, 1, 1, 7]}",Complete,,room_A,"[38.40222015855137, 43.9182667780377]",False
+SARIMAX,5,41.57,42.561,"{""order"": [1, 0, 0], ""seasonal_order"": [1, 1, 2, 7]}",Complete,,room_A,"[38.67445600521763, 46.44794382621131]",False
+SARIMAX,6,41.667,42.496,"{""order"": [1, 0, 0], ""seasonal_order"": [2, 1, 1, 7]}",Complete,,room_A,"[39.58719657091606, 45.404134033185265]",False
+SARIMAX,7,47.98,59.371,"{""order"": [1, 0, 1], ""seasonal_order"": [0, 1, 0, 7]}",Complete,,room_A,"[61.22492420857721, 57.51801173540747]",False
+SARIMAX,8,40.301,39.669,"{""order"": [1, 0, 1], ""seasonal_order"": [0, 1, 1, 7]}",Complete,,room_A,"[35.717700923397544, 43.62129535156835]",False
+SARIMAX,9,40.756,39.697,"{""order"": [1, 0, 1], ""seasonal_order"": [0, 1, 2, 7]}",Complete,,room_A,"[35.9706042458409, 43.42349274411734]",False
+SARIMAX,10,44.742,52.029,"{""order"": [1, 0, 1], ""seasonal_order"": [1, 1, 0, 7]}",Complete,,room_A,"[49.41305655295025, 54.64441891461327]",False
+SARIMAX,11,40.228,39.407,"{""order"": [1, 0, 1], ""seasonal_order"": [1, 1, 1, 7]}",Complete,,room_A,"[35.99232011675144, 42.82115622628555]",False
+SARIMAX,12,40.506,39.792,"{""order"": [1, 0, 1], ""seasonal_order"": [1, 1, 2, 7]}",Complete,,room_A,"[35.64857707875989, 43.93635155557854]",False
+SARIMAX,13,40.504,40.433,"{""order"": [1, 0, 1], ""seasonal_order"": [2, 1, 1, 7]}",Complete,,room_A,"[36.47811296857223, 44.38837515642064]",False
+SARIMAX,14,48.006,59.381,"{""order"": [1, 0, 2], ""seasonal_order"": [0, 1, 0, 7]}",Complete,,room_A,"[61.23863119499091, 57.522783877246766]",False
+SARIMAX,15,40.395,39.487,"{""order"": [1, 0, 2], ""seasonal_order"": [0, 1, 1, 7]}",Complete,,room_A,"[35.89620693582765, 43.07856572960146]",False
+SARIMAX,16,41.003,39.296,"{""order"": [1, 0, 2], ""seasonal_order"": [0, 1, 2, 7]}",Complete,,room_A,"[35.89331735330988, 42.69826833491817]",False
+SARIMAX,17,44.522,52.788,"{""order"": [1, 0, 2], ""seasonal_order"": [1, 1, 0, 7]}",Complete,,room_A,"[49.950257160344556, 55.625765804301764]",False
+SARIMAX,18,40.351,39.363,"{""order"": [1, 0, 2], ""seasonal_order"": [1, 1, 1, 7]}",Complete,,room_A,"[36.26835866709031, 42.45751479866971]",False
+SARIMAX,19,40.869,39.739,"{""order"": [1, 0, 2], ""seasonal_order"": [1, 1, 2, 7]}",Complete,,room_A,"[35.73520910688155, 43.74183570606954]",False
+SARIMAX,20,40.509,40.314,"{""order"": [1, 0, 2], ""seasonal_order"": [2, 1, 1, 7]}",Complete,,room_A,"[36.48323869923423, 44.145419314075056]",False
+SARIMAX,21,60.085,568.146,"{""order"": [1, 1, 0], ""seasonal_order"": [0, 1, 0, 7]}",Complete,,room_A,"[168.01120653767876, 968.2817261406324]",False
+SARIMAX,22,46.115,106.651,"{""order"": [1, 1, 0], ""seasonal_order"": [0, 1, 1, 7]}",Complete,,room_A,"[40.86919376576018, 172.43264786411623]",False
+SARIMAX,23,46.134,106.959,"{""order"": [1, 1, 0], ""seasonal_order"": [0, 1, 2, 7]}",Complete,,room_A,"[40.67584070292148, 173.24194273786236]",False
+SARIMAX,24,54.895,380.686,"{""order"": [1, 1, 0], ""seasonal_order"": [1, 1, 0, 7]}",Complete,,room_A,"[53.14340656454151, 708.2293894284372]",False
+SARIMAX,25,46.1,106.037,"{""order"": [1, 1, 0], ""seasonal_order"": [1, 1, 1, 7]}",Complete,,room_A,"[40.548468304094186, 171.5253669957174]",False
+SARIMAX,26,45.98,108.12,"{""order"": [1, 1, 0], ""seasonal_order"": [1, 1, 2, 7]}",Complete,,room_A,"[41.50537871292015, 174.7354715619873]",False
+SARIMAX,27,46.25,109.86,"{""order"": [1, 1, 0], ""seasonal_order"": [2, 1, 1, 7]}",Complete,,room_A,"[42.417038314677605, 177.30395511432303]",False
+SARIMAX,28,48.785,63.293,"{""order"": [1, 1, 1], ""seasonal_order"": [0, 1, 0, 7]}",Complete,,room_A,"[60.5511041755788, 66.0357214340419]",False
+SARIMAX,29,40.729,54.697,"{""order"": [1, 1, 1], ""seasonal_order"": [0, 1, 1, 7]}",Complete,,room_A,"[37.34081054850305, 72.05311060376461]",False
+SARIMAX,30,41.017,53.701,"{""order"": [1, 1, 1], ""seasonal_order"": [0, 1, 2, 7]}",Complete,,room_A,"[37.341541925991265, 70.06139035190742]",False
+SARIMAX,31,45.502,55.105,"{""order"": [1, 1, 1], ""seasonal_order"": [1, 1, 0, 7]}",Complete,,room_A,"[49.64628916771729, 60.56392420455868]",False
+SARIMAX,32,40.668,55.037,"{""order"": [1, 1, 1], ""seasonal_order"": [1, 1, 1, 7]}",Complete,,room_A,"[37.16514796864095, 72.90880371442832]",False
+SARIMAX,33,40.737,54.647,"{""order"": [1, 1, 1], ""seasonal_order"": [1, 1, 2, 7]}",Complete,,room_A,"[37.70070901953283, 71.59304769672482]",False
+SARIMAX,34,40.931,54.311,"{""order"": [1, 1, 1], ""seasonal_order"": [2, 1, 1, 7]}",Complete,,room_A,"[37.01267214102334, 71.60844129196924]",False
+SARIMAX,35,48.053,59.593,"{""order"": [2, 0, 0], ""seasonal_order"": [0, 1, 0, 7]}",Complete,,room_A,"[61.42329021646343, 57.762721278398494]",False
+SARIMAX,36,40.991,42.01,"{""order"": [2, 0, 0], ""seasonal_order"": [0, 1, 1, 7]}",Complete,,room_A,"[38.13227741668279, 45.88821323229574]",False
+SARIMAX,37,41.382,40.416,"{""order"": [2, 0, 0], ""seasonal_order"": [0, 1, 2, 7]}",Complete,,room_A,"[38.28696905723001, 42.54431912643495]",False
+SARIMAX,38,44.497,52.491,"{""order"": [2, 0, 0], ""seasonal_order"": [1, 1, 0, 7]}",Complete,,room_A,"[49.42357164617568, 55.55909601012443]",False
+SARIMAX,39,41.17,40.257,"{""order"": [2, 0, 0], ""seasonal_order"": [1, 1, 1, 7]}",Complete,,room_A,"[37.78857689229534, 42.72581106461613]",False
+SARIMAX,40,41.052,41.073,"{""order"": [2, 0, 0], ""seasonal_order"": [1, 1, 2, 7]}",Complete,,room_A,"[37.986821314265576, 44.15956820217516]",False
+SARIMAX,41,41.301,41.655,"{""order"": [2, 0, 0], ""seasonal_order"": [2, 1, 1, 7]}",Complete,,room_A,"[38.946270055719545, 44.36447522781145]",False
+SARIMAX,42,47.377,59.074,"{""order"": [2, 0, 1], ""seasonal_order"": [0, 1, 0, 7]}",Complete,,room_A,"[60.951733284880376, 57.195797555416505]",False
+SARIMAX,43,44.457,47.793,"{""order"": [2, 0, 1], ""seasonal_order"": [0, 1, 1, 7]}",Complete,,room_A,"[38.800535833062966, 56.78487728033565]",False
+SARIMAX,44,40.734,39.456,"{""order"": [2, 0, 1], ""seasonal_order"": [0, 1, 2, 7]}",Complete,,room_A,"[35.65448158784162, 43.257663571613854]",False
+SARIMAX,45,44.449,47.654,"{""order"": [2, 0, 1], ""seasonal_order"": [1, 1, 0, 7]}",Complete,,room_A,"[49.075468422556234, 46.23225864006358]",False
+SARIMAX,46,41.688,41.337,"{""order"": [2, 0, 1], ""seasonal_order"": [1, 1, 1, 7]}",Complete,,room_A,"[38.79710239863512, 43.87752153621996]",False
+SARIMAX,47,40.67,39.955,"{""order"": [2, 0, 1], ""seasonal_order"": [1, 1, 2, 7]}",Complete,,room_A,"[36.255753050706055, 43.65410600578544]",False
+SARIMAX,48,41.612,41.154,"{""order"": [2, 0, 1], ""seasonal_order"": [2, 1, 1, 7]}",Complete,,room_A,"[36.644239911696744, 45.66436289142125]",False
+SARIMAX,49,47.59,59.283,"{""order"": [2, 0, 2], ""seasonal_order"": [0, 1, 0, 7]}",Complete,,room_A,"[61.53550018794732, 57.0310304645914]",False
+SARIMAX,50,39.641,39.569,"{""order"": [2, 0, 2], ""seasonal_order"": [0, 1, 1, 7]}",Complete,,room_A,"[35.76709672922318, 43.371136828606964]",False
+SARIMAX,51,40.214,39.633,"{""order"": [2, 0, 2], ""seasonal_order"": [0, 1, 2, 7]}",Complete,,room_A,"[35.907271822996464, 43.35816273019881]",False
+SARIMAX,52,44.153,48.252,"{""order"": [2, 0, 2], ""seasonal_order"": [1, 1, 0, 7]}",Complete,,room_A,"[41.23541020936749, 55.26857866138486]",False
+SARIMAX,53,39.599,39.489,"{""order"": [2, 0, 2], ""seasonal_order"": [1, 1, 1, 7]}",Complete,,room_A,"[35.96987447704167, 43.008672908533164]",False
+SARIMAX,54,40.854,39.753,"{""order"": [2, 0, 2], ""seasonal_order"": [1, 1, 2, 7]}",Complete,,room_A,"[35.65389843594769, 43.851884976461946]",False
+SARIMAX,55,39.894,40.488,"{""order"": [2, 0, 2], ""seasonal_order"": [2, 1, 1, 7]}",Complete,,room_A,"[36.45926580448711, 44.51769266034985]",False
+SARIMAX,56,48.775,63.264,"{""order"": [2, 1, 1], ""seasonal_order"": [0, 1, 0, 7]}",Complete,,room_A,"[60.538471350214806, 65.99012188088545]",False
+SARIMAX,57,40.729,54.514,"{""order"": [2, 1, 1], ""seasonal_order"": [0, 1, 1, 7]}",Complete,,room_A,"[37.18983852499474, 71.83831326890687]",False
+SARIMAX,58,40.989,52.774,"{""order"": [2, 1, 1], ""seasonal_order"": [0, 1, 2, 7]}",Complete,,room_A,"[36.443211181720805, 69.10534646483282]",False
+SARIMAX,59,45.509,55.208,"{""order"": [2, 1, 1], ""seasonal_order"": [1, 1, 0, 7]}",Complete,,room_A,"[49.60649729091716, 60.809388181960436]",False
+SARIMAX,60,40.615,53.504,"{""order"": [2, 1, 1], ""seasonal_order"": [1, 1, 1, 7]}",Complete,,room_A,"[37.0519657608402, 69.95600542095778]",False
+SARIMAX,61,40.726,53.963,"{""order"": [2, 1, 1], ""seasonal_order"": [1, 1, 2, 7]}",Complete,,room_A,"[37.040105178789894, 70.88535110176998]",False
+SARIMAX,62,41.008,53.125,"{""order"": [2, 1, 1], ""seasonal_order"": [2, 1, 1, 7]}",Complete,,room_A,"[36.28977555744694, 69.95979762884203]",False
+SARIMAX,63,47.506,59.71,"{""order"": [3, 0, 1], ""seasonal_order"": [0, 1, 0, 7]}",Complete,,room_A,"[61.482566353316415, 57.936438204493044]",False
+SARIMAX,64,40.02,39.293,"{""order"": [3, 0, 1], ""seasonal_order"": [0, 1, 1, 7]}",Complete,,room_A,"[35.99280678599948, 42.59261077730289]",False
+SARIMAX,65,40.612,39.286,"{""order"": [3, 0, 1], ""seasonal_order"": [0, 1, 2, 7]}",Complete,,room_A,"[35.93143449374634, 42.64154957415778]",False
+SARIMAX,66,43.673,51.68,"{""order"": [3, 0, 1], ""seasonal_order"": [1, 1, 0, 7]}",Complete,,room_A,"[48.17207962833587, 55.18819821438251]",False
+SARIMAX,67,40.011,39.212,"{""order"": [3, 0, 1], ""seasonal_order"": [1, 1, 1, 7]}",Complete,,room_A,"[36.594018632174404, 41.83014142694597]",True
+SARIMAX,68,40.428,39.4,"{""order"": [3, 0, 1], ""seasonal_order"": [1, 1, 2, 7]}",Complete,,room_A,"[35.64817266658918, 43.152558305354454]",False
+SARIMAX,69,40.775,39.697,"{""order"": [3, 0, 1], ""seasonal_order"": [2, 1, 1, 7]}",Complete,,room_A,"[36.513382895355015, 42.879935063218284]",False
+SARIMAX,70,47.508,59.707,"{""order"": [3, 0, 2], ""seasonal_order"": [0, 1, 0, 7]}",Complete,,room_A,"[61.47947596755017, 57.93544261795826]",False
+SARIMAX,71,39.617,39.25,"{""order"": [3, 0, 2], ""seasonal_order"": [0, 1, 1, 7]}",Complete,,room_A,"[35.79378455289761, 42.7061727605778]",False
+SARIMAX,72,40.39,39.588,"{""order"": [3, 0, 2], ""seasonal_order"": [0, 1, 2, 7]}",Complete,,room_A,"[35.8477999375042, 43.32819116255369]",False
+SARIMAX,73,43.156,52.347,"{""order"": [3, 0, 2], ""seasonal_order"": [1, 1, 0, 7]}",Complete,,room_A,"[49.07069878839067, 55.62318053840067]",False
+SARIMAX,74,39.591,39.278,"{""order"": [3, 0, 2], ""seasonal_order"": [1, 1, 1, 7]}",Complete,,room_A,"[35.97047439121083, 42.585207545176324]",False
+SARIMAX,75,40.123,39.417,"{""order"": [3, 0, 2], ""seasonal_order"": [1, 1, 2, 7]}",Complete,,room_A,"[35.60961631009127, 43.225343788408985]",False
+SARIMAX,76,40.23,40.4,"{""order"": [3, 0, 2], ""seasonal_order"": [2, 1, 1, 7]}",Complete,,room_A,"[36.66755207467211, 44.13183542954664]",False
