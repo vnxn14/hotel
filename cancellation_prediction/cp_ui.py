@@ -43,7 +43,9 @@ with tab1:
         "Logistic Regression": "Logistic Regression",
         "Random Forest": "Random Forest",
         "CatBoost": "CatBoost",
-        "FNN": "Feedforward Neural Network"
+        "FNN": "Feedforward Neural Network",
+        "Gaussian Naive Bayes": "Gaussian Naive Bayes",
+        "K-Nearest Neighbors": "K-Nearest Neighbors"
     }
 
     selected_model = st.radio(
@@ -443,8 +445,8 @@ with tab1:
 
     if add_to_ranking:
 
-        new_booking = booking_inputs.copy()     # Copy the 29 ML input features
-        new_booking["adr"] = float(adr)     # Add extra revenue information
+        new_booking = booking_inputs.copy()
+        new_booking["adr"] = float(adr)
 
         if "next_booking_id" not in st.session_state:     # Generate a unique booking ID
             st.session_state["next_booking_id"] = 1
@@ -452,8 +454,8 @@ with tab1:
         booking_number = st.session_state["next_booking_id"]
         new_booking["booking_id"] = (f"BK-{booking_number:03d}")
 
-        st.session_state["ranking_bookings"].append(new_booking)      # Store the booking
-        st.session_state["next_booking_id"] += 1     # Update the next ID
+        st.session_state["ranking_bookings"].append(new_booking)
+        st.session_state["next_booking_id"] += 1
         st.success(f"Booking BK-{booking_number:03d} added to Ranking List!")
 
 
@@ -502,7 +504,7 @@ with tab1:
                 "cancellation risk."
             )
 
-            if selected_model in ["CatBoost", "Logistic Regression", "Random Forest", "FNN"]:
+            if selected_model in ["CatBoost", "Logistic Regression", "Random Forest", "FNN", "Gaussian Naive Bayes", "K-Nearest Neighbors"]:
                 try:
                     with st.spinner("Calculating SHAP explanation..."):
                         explanation = explain_prediction(booking_data=booking_inputs, model_name=selected_model, top_n=10)
@@ -805,9 +807,13 @@ with tab3:
         st.divider()
         st.subheader("ROC & Precision-Recall Curves")
         @st.cache_data(show_spinner=False)
+        def get_curve_data(include_knn):
+            validation_path = (
+                Path(__file__).resolve().parent.parent
+                / "processed_data"
+                / "cp_validation.csv"
+            )
 
-        def get_curve_data():
-            validation_path = Path(__file__).resolve().parent.parent / "processed_data" / "cp_validation.csv"
             validation_df = pd.read_csv(validation_path)
 
             X = validation_df.drop(columns=["is_canceled"])
@@ -815,14 +821,23 @@ with tab3:
 
             probabilities = {}
 
-            for model in ["Logistic Regression", "Random Forest", "CatBoost", "FNN"]:
-                result = predict_cancellation(X, model_name=model)
-                probabilities[model] = result["Cancellation Probability"].to_numpy()
+            curve_models = list(MODEL_FILES.keys())
+
+            # KNN is optional because full-validation
+            # prediction is computationally expensive.
+            if not include_knn:
+                curve_models.remove("K-Nearest Neighbors")
+
+            for model in curve_models:
+                result = predict_cancellation(X,model_name=model)
+
+                probabilities[model] = (result["Cancellation Probability"].to_numpy())
 
             return y, probabilities
 
+
         with st.spinner("Loading model curves..."):
-            y_true, model_probabilities = get_curve_data()
+            y_true, model_probabilities = get_curve_data(True)
 
         roc_fig, roc_ax = plt.subplots(figsize=(6, 4))
         pr_fig, pr_ax = plt.subplots(figsize=(6, 4))
@@ -874,7 +889,7 @@ with tab3:
         comparison_path = Path(__file__).resolve().parent / "results" / "default_vs_tuned_comparison.csv"
         comparison_df = pd.read_csv(comparison_path)
 
-        models = ["Logistic Regression", "Random Forest", "CatBoost", "FNN"]
+        models = ["Logistic Regression", "Random Forest", "CatBoost", "FNN", "Gaussian Naive Bayes", "K-Nearest Neighbors"]
         metrics = ["Accuracy", "Precision", "Recall", "F1-score", "ROC-AUC", "PR-AUC (AP)"]
 
         col1, col2 = st.columns(2)
@@ -926,21 +941,19 @@ with tab3:
         @st.cache_data(show_spinner=False)
 
         def get_confusion_matrix(model_name):
-            validation_path = Path(__file__).resolve().parent.parent / "processed_data" / "cp_validation.csv"
-            validation_df = pd.read_csv(validation_path)
-            predictions = predict_cancellation(validation_df.drop(columns=["is_canceled"]), model_name=model_name)
+            probabilities = model_probabilities[model_name]
+            predictions = (probabilities >= 0.50).astype(int)
+            return confusion_matrix(y_true, predictions,  labels=[0, 1])
 
-            return confusion_matrix(validation_df["is_canceled"], predictions["Predicted Cancellation"], labels=[0, 1])
 
-        models = ["Logistic Regression", "Random Forest", "CatBoost", "FNN"]
-        row1 = st.columns(2)
-        row2 = st.columns(2)
+        models = list(model_probabilities.keys())
+        columns = st.columns(2)
 
-        for column, model in zip(row1 + row2, models):
-            with column:
-
+        for i, model in enumerate(models):
+            with columns[i % 2]:
+                
                 st.markdown(f"**{model}**")
-
+                
                 with st.spinner(f"Loading {model}..."):
                     cm = get_confusion_matrix(model)
 
@@ -1002,11 +1015,14 @@ with tab3:
         st.divider()
         st.subheader("Global Feature Importance")
         @st.cache_data(show_spinner=False)
+        
+        def get_global_importance(model_name, sample_size=2000, repeats=2):
 
-        def get_global_importance(model_name):
-
-            validation_path = Path(__file__).resolve().parent.parent / "processed_data" / "cp_validation.csv"
-            df = pd.read_csv(validation_path).sample(n=2000, random_state=42)
+            # Use a fixed validation sample.
+            # KNN uses a smaller sample to reduce computation time.
+            validation_path = (Path(__file__).resolve().parent.parent / "processed_data" / "cp_validation.csv")
+            df = pd.read_csv(validation_path).sample(n=sample_size, random_state=42)
+            
             X = df.drop(columns=["is_canceled"])
             y = df["is_canceled"]
 
@@ -1018,7 +1034,7 @@ with tab3:
             for feature in X.columns:
                 auc_drops = []
 
-                for _ in range(2):
+                for _ in range(repeats):
                     X_shuffled = X.copy()
                     X_shuffled[feature] = rng.permutation(X[feature].to_numpy())
                     shuffled_prob = predict_cancellation(X_shuffled, model_name)["Cancellation Probability"]
@@ -1028,17 +1044,25 @@ with tab3:
 
             return pd.DataFrame(importance).nlargest(10, "Importance")
 
+        models = list(MODEL_FILES.keys())
 
-        models = ["Logistic Regression", "Random Forest", "CatBoost", "FNN"]
-        row1 = st.columns(2)
-        row2 = st.columns(2)
+        columns = st.columns(2)
 
-        for column, model in zip(row1 + row2, models):
-            with column:
+        for i, model in enumerate(models):
+            with columns[i % 2]:
+
+
                 st.markdown(f"**{model}**")
 
+                if model == "K-Nearest Neighbors":
+                    sample_size = 400
+                    repeats = 1
+                else:
+                    sample_size = 2000
+                    repeats = 2
+
                 with st.spinner(f"Calculating {model} importance..."):
-                    importance_df = get_global_importance(model)
+                    importance_df = get_global_importance(model, sample_size, repeats)
 
                 st.bar_chart(importance_df.set_index("Feature")["Importance"], horizontal=True, height=350)
 

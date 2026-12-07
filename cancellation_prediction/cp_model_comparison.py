@@ -7,8 +7,25 @@ from pathlib import Path
 results_folder = Path(__file__).resolve().parent / "results"
 default_df = pd.read_csv(results_folder / "default_baseline_results.csv")
 
+
+### ADDITIONAL MODELS - DEFAULT RESULTS ###
+additional_results_folder = (Path(__file__).resolve().parents[1] / "additional_models" / "results")
+additional_default_files = ["gnb_default_results.csv", "knn_default_results.csv"]
+additional_default_rows = []
+for filename in additional_default_files:
+    file_path = additional_results_folder / filename
+    extra_df = pd.read_csv(file_path)
+    if len(extra_df) != 1:
+        raise ValueError(f"Expected one result row in {filename}")
+    additional_default_rows.append(extra_df)
+
+default_df = pd.concat([default_df] + additional_default_rows,ignore_index=True)
+
+
+
+
 metrics = ["Accuracy", "Precision", "Recall", "F1-score", "ROC-AUC", "PR-AUC (AP)"]
-model_names = ["Logistic Regression", "Random Forest", "CatBoost", "FNN"]
+model_names = ["Logistic Regression", "Random Forest", "CatBoost", "FNN", "Gaussian Naive Bayes", "K-Nearest Neighbors"]
 
 assert default_df["Model"].is_unique
 assert set(default_df["Model"]) == set(model_names)
@@ -50,6 +67,43 @@ for metric in metrics:
     fnn_row[metric] = fnn_validation[source]
 
 tuned_results.append(fnn_row)
+
+
+### ADDITIONAL MODELS - TUNED V1 RESULTS ###
+additional_tuned_files = {"Gaussian Naive Bayes": "gnb_tuned_v1_results.csv", "K-Nearest Neighbors": "knn_tuned_v1_results.csv"}
+for model_name, filename in additional_tuned_files.items():
+    file_path = additional_results_folder / filename
+    extra_df = pd.read_csv(file_path)
+    
+    if len(extra_df) != 1:
+        raise ValueError(f"Expected one result row in {filename}")
+    
+    extra_row = extra_df.iloc[0]
+    
+    if extra_row["Model"] != model_name:
+        raise ValueError(f"Unexpected model name in {filename}")
+    
+    if extra_row["Version"] != "Tuned V1":
+        raise ValueError(f"Unexpected model version in {filename}")
+    
+    missing_metrics = [
+        metric for metric in metrics
+        if metric not in extra_df.columns
+    ]
+    
+    if missing_metrics:
+        raise ValueError(f"Missing metrics in {filename}: {missing_metrics}")
+    
+    tuned_row = {"Model": model_name, "Version": extra_row["Version"]}
+    
+    for metric in metrics:
+        tuned_row[metric] = float(extra_row[metric])
+        
+    tuned_results.append(tuned_row)
+    
+    
+
+
 
 # Assemble the tuned model comparison
 overall_df = pd.DataFrame(tuned_results)

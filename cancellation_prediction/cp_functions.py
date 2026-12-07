@@ -9,6 +9,7 @@ from pathlib import Path
 from functools import lru_cache
 from scipy.special import expit
 from sklearn.preprocessing import OrdinalEncoder
+from sklearn import config_context
 
 
 project_root = Path(__file__).resolve().parent.parent
@@ -21,10 +22,17 @@ MODEL_FILES = {
     "Logistic Regression": "lr_tuned_v1.joblib",
     "Random Forest": "rf_tuned_v2.joblib",
     "CatBoost": "catboost_tuned_v2.joblib",
-    "FNN": "ann_selected_v2.keras"
+    "FNN": "ann_selected_v2.keras",
+    "Gaussian Naive Bayes": "gnb_tuned_v1.joblib",
+    "K-Nearest Neighbors": "knn_tuned_v1.joblib"
 }
 
-@lru_cache(maxsize=4)
+ADDITIONAL_MODELS = {
+    "Gaussian Naive Bayes",
+    "K-Nearest Neighbors"
+}
+
+@lru_cache(maxsize=6)
 def load_selected_model(model_name):
 
     if model_name not in MODEL_FILES:
@@ -33,16 +41,19 @@ def load_selected_model(model_name):
             f"Available models: {list(MODEL_FILES)}"
         )
 
-    model_path = (models_folder / MODEL_FILES[model_name])
+    if model_name in ADDITIONAL_MODELS:
+        model_path = (project_root / "additional_models"  / "saved_models" / MODEL_FILES[model_name])
+    else:
+        model_path = models_folder / MODEL_FILES[model_name]
 
     if not model_path.exists():
         raise FileNotFoundError(f"Model file not found: {model_path}")
 
 
 
-    ### LOGISTIC REGRESSION AND RANDOM FOREST  ###
+    ### LOGISTIC REGRESSION, RANDOM FOREST, Gaussian Naive Bayes, KNN  ###
     
-    if model_name in ["Logistic Regression","Random Forest"]: 
+    if model_name in ["Logistic Regression", "Random Forest", "Gaussian Naive Bayes", "K-Nearest Neighbors"]:
         model = joblib.load(model_path)
         
         return {"model_name": model_name, "model_type": "sklearn", "model": model, "preprocessor": None}
@@ -143,10 +154,21 @@ def predict_cancellation(booking_data,model_name="CatBoost"):
 
         probabilities = model.predict_proba(X)[:, 1]
 
+
     elif model_type == "fnn":
         X_processed = preprocessor.transform(X).astype("float32")
-        probabilities = model.predict(X_processed,verbose=0).ravel()
+        probabilities = model.predict(X_processed, verbose=0).ravel()
 
+
+    elif model_name == "K-Nearest Neighbors":
+        probability_batches = []
+        with config_context(working_memory=64):
+            for start in range(0, len(X), 128):
+                batch = X.iloc[start:start + 128]
+                batch_probabilities = model.predict_proba(batch)[:, 1]
+                probability_batches.append(batch_probabilities)
+
+        probabilities = np.concatenate(probability_batches)
     else:
         probabilities = model.predict_proba(X)[:, 1]
 
@@ -545,7 +567,160 @@ def explain_fnn(X, top_n=10):
 
 
 
-### ------- SHAP LOCAL EXPLANATION ------- ###
+
+### ------- ADDITIONAL MODEL SHAP HELPER ------- ###
+
+@lru_cache(maxsize=2)
+def _load_additional_kernel_shap(model_name, background_size):
+
+    loaded = load_selected_model(model_name)
+    pipeline = loaded["model"]
+    required_features = list(pipeline.feature_names_in_)
+    train_path = project_root / "processed_data" / "cp_train.csv"
+    train_df = pd.read_csv(train_path, usecols=required_features).loc[:, required_features]
+    categorical_features = train_df.select_dtypes(exclude="number").columns.tolist()
+
+    numeric_features = [
+        feature for feature in required_features
+        if feature not in categorical_features
+    ]
+
+    encoder = OrdinalEncoder(handle_unknown="use_encoded_value", unknown_value=-1)
+
+    if categorical_features:
+        encoder.fit(train_df[categorical_features].fillna("Unknown").astype(str))
+
+    numeric_medians = {feature: pd.to_numeric(train_df[feature],errors="coerce").median() for feature in numeric_features}
+
+
+    def encode_features(X):
+
+        encoded = X.loc[:, required_features].copy()
+
+        for feature in numeric_features:
+            encoded[feature] = (pd.to_numeric(encoded[feature], errors="coerce").fillna(numeric_medians[feature]))
+
+        if categorical_features:
+            encoded[categorical_features] = encoder.transform(encoded[categorical_features].fillna("Unknown").astype(str))
+
+        return encoded.to_numpy(dtype=float)
+
+
+    def predict_probability(encoded_values):
+
+        values = np.asarray(encoded_values, dtype=float).reshape(-1, len(required_features))
+        X = pd.DataFrame(values, columns=required_features)
+
+        if categorical_features:
+            codes = np.rint(X[categorical_features].to_numpy()).astype(int)
+            decoded = encoder.inverse_transform(codes)
+            decoded[pd.isna(decoded)] = "__SHAP_UNSEEN_CATEGORY__"
+            X[categorical_features] = pd.DataFrame(decoded, columns=categorical_features, index=X.index)
+
+        class_index = list(pipeline.classes_).index(1)
+
+        if model_name == "K-Nearest Neighbors":
+            probability_batches = []
+            for start in range(0, len(X), 128):
+                batch = X.iloc[start:start + 128]
+                probabilities = pipeline.predict_proba(batch)[:, class_index]
+                probability_batches.append(probabilities)
+
+            return np.concatenate(probability_batches)
+
+        return pipeline.predict_proba(X)[:, class_index]
+
+    background_size = min(background_size, len(train_df))
+    background = train_df.sample(n=background_size, random_state=42)
+    background_encoded = encode_features(background)
+
+    explainer = shap.KernelExplainer(predict_probability, background_encoded, link="identity")
+
+    return (pipeline, explainer, encode_features, predict_probability, required_features)
+
+
+def _explain_additional_kernel_shap(X,model_name, background_size, nsamples, top_n):
+
+    pipeline, explainer, encode_features, predict_probability, required_features = _load_additional_kernel_shap(model_name, background_size)
+
+    if len(X) != 1:
+        raise ValueError("Local SHAP requires exactly one booking.")
+
+    X = X.loc[:, required_features].copy()
+    X_encoded = encode_features(X)
+    class_index = list(pipeline.classes_).index(1)
+    probability = float(pipeline.predict_proba(X)[0, class_index])
+    encoded_probability = float(predict_probability(X_encoded)[0])
+
+    if not np.isclose( probability, encoded_probability, atol=1e-6, rtol=0):
+        raise ValueError(f"{model_name} SHAP input encoding mismatch.")
+
+    shap_values = np.asarray(explainer.shap_values(X_encoded, nsamples=nsamples, l1_reg="num_features(29)", silent=True), dtype=float).reshape(-1)
+
+    if len(shap_values) != len(required_features):
+        raise ValueError("SHAP feature count mismatch.")
+
+    expected_value = float(np.asarray(explainer.expected_value).reshape(-1)[0])
+    reconstructed_probability = float(expected_value + shap_values.sum())
+
+    if not np.isclose(probability, reconstructed_probability, atol=1e-4, rtol=0):
+        raise ValueError(f"{model_name} SHAP reconstruction failed.")
+
+    explanation_df = pd.DataFrame({
+        "Feature": required_features,
+        "Feature Value": [
+            str(X.iloc[0][feature])
+            for feature in required_features
+        ],
+        "SHAP Value": shap_values
+    })
+    explanation_df["Absolute Impact"] = (explanation_df["SHAP Value"].abs())
+    explanation_df["Impact Direction"] = np.where(
+        explanation_df["SHAP Value"] > 0,
+        "Increases Cancellation Risk",
+        np.where(
+            explanation_df["SHAP Value"] < 0,
+            "Decreases Cancellation Risk",
+            "No Impact"
+        )
+    )
+    explanation_df = (explanation_df.sort_values("Absolute Impact", ascending=False).head(top_n).reset_index(drop=True))
+
+    return {
+        "Model": model_name,
+        "Cancellation Probability": probability,
+        "Expected Value": expected_value,
+        "SHAP Explanation": explanation_df
+    }
+
+
+### ------- GAUSSIAN NAIVE BAYES SHAP EXPLANATION ------- ###
+
+def load_gnb_shap():
+    return _load_additional_kernel_shap("Gaussian Naive Bayes", background_size=12)
+    
+def explain_gnb(X, top_n=10):
+    return _explain_additional_kernel_shap(X=X, model_name="Gaussian Naive Bayes", background_size=12, nsamples=128, top_n=top_n)
+
+
+### ------- K-NEAREST NEIGHBORS SHAP EXPLANATION ------- ###
+
+def load_knn_shap():
+    return _load_additional_kernel_shap( "K-Nearest Neighbors",background_size=6)
+
+def explain_knn(X, top_n=10):
+    return _explain_additional_kernel_shap(X=X, model_name="K-Nearest Neighbors", background_size=6, nsamples=64, top_n=top_n)
+
+
+
+
+
+
+
+
+
+
+### ------- SHAP LOCAL EXPLANATION & CATBOOST SHAP EXPLANATION ------- ###
 
 def explain_prediction(booking_data, model_name, top_n=10):
 
@@ -567,6 +742,12 @@ def explain_prediction(booking_data, model_name, top_n=10):
 
     if model_name == "FNN":
         return explain_fnn(X, top_n=top_n)
+    
+    if model_name == "Gaussian Naive Bayes":
+        return explain_gnb(X, top_n=top_n)
+
+    if model_name == "K-Nearest Neighbors":
+        return explain_knn(X, top_n=top_n)
 
     if model_name != "CatBoost":
         raise ValueError(f"Unknown model: {model_name}")
