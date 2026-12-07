@@ -2,6 +2,7 @@ import ast
 import argparse
 import itertools
 import logging
+import random
 import warnings
 from pathlib import Path
 
@@ -28,8 +29,92 @@ DEFAULT_SEASONAL_ORDER = (0, 0, 0, 0)
 DEFAULT_PROPHET_CHANGEPOINT_SCALE = 0.05
 DEFAULT_PROPHET_SEASONALITY_SCALE = 10.0
 DEFAULT_PROPHET_HOLIDAYS_SCALE = 10.0
-SARIMA_ORDERS = ((1, 0, 1), (2, 0, 2), (1, 1, 1))
-SEASONAL_ORDERS = ((1, 1, 1, WEEK), (0, 1, 1, WEEK))
+SEARCH_SEED = 42
+SARIMAX_SEARCH_ITERATIONS = 20
+PROPHET_SEARCH_ITERATIONS = 20
+
+
+BASE_SARIMA_ORDERS = ((1, 0, 1), (2, 0, 2), (1, 1, 1))
+BASE_SEASONAL_ORDERS = ((1, 1, 1, WEEK), (0, 1, 1, WEEK))
+SARIMA_ORDERS = (
+    (1, 0, 0), (1, 0, 1), (1, 0, 2),
+    (2, 0, 0), (2, 0, 1), (2, 0, 2),
+    (1, 1, 0), (1, 1, 1), (2, 1, 1), (3, 0, 1),
+)
+SEASONAL_ORDERS = (
+    (0, 0, 0, 0), (0, 1, 0, WEEK), (0, 1, 1, WEEK), (0, 1, 2, WEEK),
+    (1, 1, 0, WEEK), (1, 1, 1, WEEK), (1, 1, 2, WEEK),
+)
+PROPHET_CHANGEPOINT_SCALES = (0.001, 0.005, 0.01, 0.03, 0.05, 0.1, 0.3, 0.5)
+PROPHET_SEASONALITY_SCALES = (0.01, 0.1, 1.0, 5.0, 10.0)
+PROPHET_HOLIDAYS_SCALES = (0.1, 1.0, 5.0, 10.0)
+PROPHET_CHANGEPOINT_RANGES = (0.8, 0.85, 0.9, 0.95)
+
+
+def build_sarimax_candidates() -> list[tuple[tuple[int, ...], tuple[int, ...]]]:
+    """Return the original six candidates plus reproducible random additions."""
+    base = list(itertools.product(BASE_SARIMA_ORDERS, BASE_SEASONAL_ORDERS))
+    default = (DEFAULT_SARIMA_ORDER, DEFAULT_SEASONAL_ORDER)
+    population = [
+        (order, seasonal_order)
+        for order, seasonal_order in itertools.product(SARIMA_ORDERS, SEASONAL_ORDERS)
+        if (order, seasonal_order) not in base and (order, seasonal_order) != default
+    ]
+    extra_count = min(SARIMAX_SEARCH_ITERATIONS - len(base), len(population))
+    extra = random.Random(SEARCH_SEED).sample(population, max(0, extra_count))
+    return base + extra
+
+
+def build_prophet_candidates() -> list[dict[str, float | bool]]:
+    """Return the original candidates plus reproducible joint parameter samples."""
+    default = {
+        "changepoint_prior_scale": DEFAULT_PROPHET_CHANGEPOINT_SCALE,
+        "seasonality_prior_scale": DEFAULT_PROPHET_SEASONALITY_SCALE,
+        "holidays_prior_scale": DEFAULT_PROPHET_HOLIDAYS_SCALE,
+        "changepoint_range": 0.8,
+        "yearly_seasonality": False,
+    }
+    base = [
+        {**default, "changepoint_prior_scale": cp, "seasonality_prior_scale": sp}
+        for cp, sp in ((0.001, 1.0), (0.005, 10.0), (0.01, 1.0),
+                       (0.01, 10.0), (0.03, 10.0), (0.1, 10.0), (0.3, 10.0))
+    ]
+    base.extend([
+        {**default, "holidays_prior_scale": hp}
+        for hp in (0.1, 1.0, 5.0)
+    ])
+    base.extend([
+        {**default, "changepoint_range": value}
+        for value in (0.9, 0.95)
+    ])
+
+    def key(params: dict[str, float | bool]) -> tuple[float | bool, ...]:
+        return tuple(params[name] for name in (
+            "changepoint_prior_scale", "seasonality_prior_scale",
+            "holidays_prior_scale", "changepoint_range", "yearly_seasonality",
+        ))
+
+    base_keys = {key(params) for params in base}
+    base_keys.add(key(default))
+    population = [
+        {
+            **default,
+            "changepoint_prior_scale": cp,
+            "seasonality_prior_scale": sp,
+            "holidays_prior_scale": hp,
+            "changepoint_range": change_range,
+        }
+        for cp, sp, hp, change_range in itertools.product(
+            PROPHET_CHANGEPOINT_SCALES,
+            PROPHET_SEASONALITY_SCALES,
+            PROPHET_HOLIDAYS_SCALES,
+            PROPHET_CHANGEPOINT_RANGES,
+        )
+    ]
+    population = [params for params in population if key(params) not in base_keys]
+    extra_count = min(PROPHET_SEARCH_ITERATIONS - len(base), len(population))
+    extra = random.Random(SEARCH_SEED).sample(population, max(0, extra_count))
+    return base + extra
 
 
 # Data and evaluation
@@ -189,9 +274,8 @@ def tune_sarimax(train: pd.Series, features: pd.DataFrame, key: str, log_lines: 
         "Validation Loss": default_mae, "configuration": "Default parameter configuration",
     }]
     scores = []
-    for trial, (order, seasonal_order) in enumerate(
-        itertools.product(SARIMA_ORDERS, SEASONAL_ORDERS), start=1
-    ):
+    candidates = build_sarimax_candidates()
+    for trial, (order, seasonal_order) in enumerate(candidates, start=1):
         try:
             mean_train_mae, validation_metrics, mean_aic = score_configuration(order, seasonal_order)
             mean_validation_mae = validation_metrics["MAE"]
@@ -209,7 +293,8 @@ def tune_sarimax(train: pd.Series, features: pd.DataFrame, key: str, log_lines: 
     best_metrics, _, best_aic, order, seasonal_order = scores[0]
     best_mae = best_metrics["MAE"]
     log_lines.append(
-        f"[{key}] SARIMAX tuned by 2x14-day walk-forward MAE: {order} x {seasonal_order}; "
+        f"[{key}] SARIMAX evaluated {len(scores)}/{len(candidates)} candidates using "
+        f"2x14-day walk-forward MAE; selected {order} x {seasonal_order}; "
         f"validation MAE {best_mae:.2f} (default CV MAE {default_mae:.2f}); mean AIC {best_aic:.1f}"
     )
     return order, seasonal_order, default_metrics, best_metrics, loss_rows
@@ -406,19 +491,7 @@ def tune_prophet(
         "Validation Loss": default_mae, "configuration": "Default parameter configuration",
     }]
 
-    candidates = [
-        {**default_configuration, "changepoint_prior_scale": cp, "seasonality_prior_scale": sp}
-        for cp, sp in ((0.001, 1.0), (0.005, 10.0), (0.01, 1.0),
-                       (0.01, 10.0), (0.03, 10.0), (0.1, 10.0), (0.3, 10.0))
-    ]
-    candidates.extend([
-        {**default_configuration, "holidays_prior_scale": hp}
-        for hp in (0.1, 1.0, 5.0)
-    ])
-    candidates.extend([
-        {**default_configuration, "changepoint_range": cr}
-        for cr in (0.9, 0.95)
-    ])
+    candidates = build_prophet_candidates()
     scores = []
     for trial, configuration in enumerate(candidates, start=1):
         try:
@@ -439,7 +512,8 @@ def tune_prophet(
     best_metrics, _, best_configuration = min(scores, key=lambda score: score[0]["MAE"])
     validation_mae = best_metrics["MAE"]
     log_lines.append(
-        f"[{key}] Prophet tuned by 2x7-day walk-forward MAE: "
+        f"[{key}] Prophet evaluated {len(scores)}/{len(candidates)} candidates using "
+        f"2x7-day walk-forward MAE; "
         f"{best_configuration}; validation MAE {validation_mae:.2f} "
         f"(default CV MAE {default_mae:.2f})"
     )

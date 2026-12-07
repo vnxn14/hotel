@@ -328,6 +328,15 @@ with demand_tab:
         # ==========================================
         # Aggregate to weekly numbers for the main line chart
         hist_weekly = df_hist.set_index("Date")["y_bookings"].resample("W-SUN").sum().reset_index()
+        # The ML prediction file contains actual y_bookings for the held-out
+        # test dates. Aggregate those same dates to weeks for an apples-to-apples
+        # comparison with the weekly model forecasts.
+        actual_test_weekly = (
+            df_ml_pred.set_index("Date")["y_bookings"]
+            .resample("W-SUN")
+            .sum()
+            .reset_index()
+        )
         pred_weekly = df_pred.set_index("Date").resample("W-SUN").sum().reset_index()
 
         # Calculate the weekly historical median to drive the recommendation system
@@ -437,6 +446,21 @@ with demand_tab:
                 ),
                 customdata=pred_weekly["Recommendation"],
             ))
+
+        # Show actual bookings over the same held-out dates as the forecasts.
+        # Draw this last so the comparison line remains visible where it overlaps
+        # the forecast lines.
+        fig_forecast.add_trace(go.Scatter(
+            x=actual_test_weekly["Date"],
+            y=actual_test_weekly["y_bookings"],
+            mode="lines",
+            name="Actual Bookings (test period)",
+            line=dict(color="#111827", dash="dash", width=2),
+            hovertemplate=(
+                "<b>Week:</b> %{x}<br>"
+                "<b>Actual bookings:</b> %{y:.0f}<extra></extra>"
+            ),
+        ))
 
         # Chart Styling
         fig_forecast.update_layout(
@@ -681,11 +705,6 @@ with demand_tab:
                 st.info("Loss curve is not available yet. Run forecast_classical.py to create tuning_loss_curves.csv.")
 
         st.markdown("### Default vs Tuned Model Performance")
-        st.caption(
-            "Lower is better; green cells mark the better result for each metric. "
-            "Random Forest and XGBoost use held-out test metrics. SARIMAX and Prophet "
-            "use the average of two walk-forward validation folds."
-        )
 
         metric_columns = ["MAE", "RMSE", "MASE"]
         comparison_tables = {}
@@ -810,11 +829,17 @@ with demand_tab:
             st.markdown("**SARIMAX optimal parameters**")
             sarimax_line = next(
                 (line for line in data["classical_diagnostics"].splitlines()
-                 if line.startswith(f"[{hotel_key}] SARIMAX tuned")),
+                 if line.startswith((
+                     f"[{hotel_key}] SARIMAX tuned",
+                     f"[{hotel_key}] SARIMAX evaluated",
+                 ))),
                 None,
             )
             if sarimax_line:
-                selected_orders = sarimax_line.split(": ", 1)[-1].split("; validation", 1)[0]
+                if "; selected " in sarimax_line:
+                    selected_orders = sarimax_line.split("; selected ", 1)[1].split("; validation", 1)[0]
+                else:
+                    selected_orders = sarimax_line.split(": ", 1)[-1].split("; validation", 1)[0]
                 validation_summary = sarimax_line.split("; validation ", 1)[-1]
                 try:
                     order, seasonal_order = [
@@ -840,11 +865,17 @@ with demand_tab:
             st.markdown("**Prophet optimal parameters**")
             prophet_line = next(
                 (line for line in data["classical_diagnostics"].splitlines()
-                 if line.startswith(f"[{hotel_key}] Prophet tuned")),
+                 if line.startswith((
+                     f"[{hotel_key}] Prophet tuned",
+                     f"[{hotel_key}] Prophet evaluated",
+                 ))),
                 None,
             )
             if prophet_line:
-                selected_params = prophet_line.split("MAE: ", 1)[-1].split("; validation", 1)[0]
+                if " evaluated " in prophet_line:
+                    selected_params = prophet_line.split("; ", 1)[1].split("; validation", 1)[0]
+                else:
+                    selected_params = prophet_line.split("MAE: ", 1)[-1].split("; validation", 1)[0]
                 validation_mae = prophet_line.split("; validation MAE ", 1)[-1]
                 try:
                     prophet_params = ast.literal_eval(selected_params)
@@ -953,6 +984,12 @@ with room_tab:
                 historical = pd.read_csv(
                     history_path, parse_dates=["arrival_date"]
                 )
+                test_path = PROCESSED_DIR / f"ts_room_{room_type}_features_test.csv"
+                actual_test = (
+                    pd.read_csv(test_path, parse_dates=["arrival_date"])
+                    if test_path.is_file()
+                    else pd.DataFrame()
+                )
                 if {"arrival_date", "y_bookings"}.issubset(historical.columns):
                     historical = historical.rename(
                         columns={"arrival_date": "Date", "y_bookings": "Volume"}
@@ -972,8 +1009,25 @@ with room_tab:
                 else:
                     historical = pd.DataFrame()
 
+                if {"arrival_date", "y_bookings"}.issubset(actual_test.columns):
+                    actual_rows = actual_test.rename(
+                        columns={"arrival_date": "Date", "y_bookings": "Volume"}
+                    )
+                    actual_rows["Date"] = pd.to_datetime(
+                        actual_rows["Date"], errors="coerce"
+                    )
+                    actual_rows = actual_rows[
+                        actual_rows["Date"].between(
+                            forecast_start, forecast_end, inclusive="left"
+                        )
+                    ][["Date", "Volume"]].head(28)
+                    actual_rows["Room Type"] = room_type
+                    actual_rows["Type"] = "Actual (test)"
+                else:
+                    actual_rows = pd.DataFrame()
+
                 if not historical.empty and not prediction_rows.empty:
-                    demand_parts.extend([historical, prediction_rows])
+                    demand_parts.extend([historical, actual_rows, prediction_rows])
                     continue
 
             sample_rows = dummy_demand_mix[
@@ -1000,20 +1054,29 @@ with room_tab:
             y="Volume",
             color="Room Type",
             line_dash="Type",
-            line_dash_map={"Historical": "solid", "Predicted": "dash"},
+            line_dash_map={
+                "Historical": "solid",
+                "Actual (test)": "dot",
+                "Predicted": "solid",
+            },
             color_discrete_map={"A": "#008c78", "D": "#e58b22", "E": "#6172c9"},
-            category_orders={"Room Type": room_types, "Type": ["Historical", "Predicted"]},
+            category_orders={
+                "Room Type": room_types,
+                "Type": ["Historical", "Actual (test)", "Predicted"],
+            },
             labels={"Date": "Date", "Volume": "Bookings", "Type": "Series"},
         )
         room_colors = {"A": "#008c78", "D": "#e58b22", "E": "#6172c9"}
         for trace in fig_room_mix.data:
             room_type = trace.name.split(",")[0]
             is_historical = "Historical" in trace.name
+            is_actual = "Actual (test)" in trace.name
             trace.update(
                 mode="lines",
                 line={
                     "color": "#000000" if is_historical else room_colors[room_type],
-                    "dash": "solid" if is_historical else "dash",
+                    "dash": "dot" if is_actual else "solid",
+                    "width": 2.5 if is_actual else 1.5,
                 },
             )
         fig_room_mix.add_shape(
