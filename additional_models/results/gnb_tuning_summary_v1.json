@@ -1,0 +1,54 @@
+{
+    "model": "Gaussian Naive Bayes",
+    "version": "Tuned V1",
+    "search_method": "GridSearchCV",
+    "cross_validation": "StratifiedGroupKFold",
+    "folds": 3,
+    "shuffle": true,
+    "random_state": 42,
+    "scoring": "f1",
+    "candidate_count": 7,
+    "search_grid": {
+        "model__var_smoothing": [
+            1e-12,
+            1e-11,
+            1e-10,
+            1e-09,
+            1e-08,
+            1e-07,
+            1e-06
+        ]
+    },
+    "best_params": {
+        "model__var_smoothing": 1e-06
+    },
+    "best_var_smoothing": 1e-06,
+    "best_mean_cv_f1": 0.562753579296809,
+    "best_std_cv_f1": 0.003131421119283388,
+    "threshold": 0.5,
+    "validation_metrics": {
+        "Accuracy": 0.4433290337053446,
+        "Precision": 0.39866425316771736,
+        "Recall": 0.9562808803713131,
+        "F1-score": 0.5627312775330396,
+        "ROC-AUC": 0.6150647933317623,
+        "PR-AUC (AP)": 0.44318725245996304
+    },
+    "six_external_validation_metrics": {
+        "Accuracy": 0.4433290337053446,
+        "Precision": 0.39866425316771736,
+        "Recall": 0.9562808803713131,
+        "F1-score": 0.5627312775330396,
+        "ROC-AUC": 0.6150647933317623,
+        "PR-AUC (AP)": 0.44318725245996304
+    },
+    "overall_score": 56.987624842818995,
+    "tuning_time_seconds": 39.006987200002186,
+    "inference_time_seconds": 0.20149839999794494,
+    "output_paths": {
+        "model": "D:\\hotel-cancellation\\additional_models\\saved_models\\gnb_tuned_v1.joblib",
+        "tuned_results": "D:\\hotel-cancellation\\additional_models\\results\\gnb_tuned_v1_results.csv",
+        "cv_results": "D:\\hotel-cancellation\\additional_models\\results\\gnb_cv_results_v1.csv",
+        "comparison": "D:\\hotel-cancellation\\additional_models\\results\\gnb_default_vs_tuned_v1_comparison.csv"
+    }
+}
