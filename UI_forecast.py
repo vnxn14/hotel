@@ -919,8 +919,8 @@ with room_tab:
             line_dash="Type",
             line_dash_map={
                 "Historical": "solid",
-                "Actual (test)": "solid",
-                "Predicted": "dash",
+                "Actual (test)": "dot",
+                "Predicted": "solid",
             },
             color_discrete_map={"A": "#008c78", "D": "#e58b22", "E": "#6172c9"},
             category_orders={
@@ -938,7 +938,7 @@ with room_tab:
                 mode="lines",
                 line={
                     "color": "#000000" if is_historical else room_colors[room_type],
-                    "dash": "dash" if "Predicted" in trace.name else "solid",
+                    "dash": "dot" if is_actual else "solid",
                     "width": 2.5 if is_actual else 1.5,
                 },
             )
