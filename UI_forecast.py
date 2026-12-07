@@ -627,12 +627,20 @@ with demand_tab:
                 st.info("Run forecast_classical.py to calculate Prophet validation-MAE importance.")
     else:  # Optimization
         st.title("Optimization")
-        st.markdown("### Before vs. After Tuning Performance")
+        st.markdown("### Training and Tuning Loss Curves")
         selected_tuning_model = st.selectbox(
-            "Select Model for Tuning Comparison",
+            "Select Model for Loss Curves",
             ["XGBoost", "Random Forest", "SARIMAX", "Prophet"],
         )
         if selected_tuning_model in ("XGBoost", "Random Forest"):
+            if selected_tuning_model == "XGBoost":
+                st.caption("Training and test MAE at each boosting round for the tuned XGBoost model.")
+                iteration_label = "Boosting round"
+                evaluation_label = "Test Loss"
+            else:
+                st.caption("Mean training and cross-validation MAE for each Random Forest tuning candidate.")
+                iteration_label = "Candidate trial"
+                evaluation_label = "Cross-validation Loss"
             loss_curve_files = {
                 "XGBoost": f"loss_curve_xgb_{hotel_key}.csv",
                 "Random Forest": f"loss_curve_rf_{hotel_key}.csv",
@@ -644,11 +652,11 @@ with demand_tab:
                 loss_curve = loss_curve.rename(columns={
                     iteration_column: "Iteration",
                     "Train_Loss": "Train Loss",
-                    "Test_Loss": "Test Loss",
+                    "Test_Loss": evaluation_label,
                 })
                 loss_curve_long = loss_curve.melt(
                     id_vars="Iteration",
-                    value_vars=["Train Loss", "Test Loss"],
+                    value_vars=["Train Loss", evaluation_label],
                     var_name="Loss Type",
                     value_name="Loss",
                 )
@@ -658,7 +666,7 @@ with demand_tab:
                     y="Loss",
                     color="Loss Type",
                     markers=True,
-                    labels={"Iteration": "Iteration / Trial", "Loss": "MAE Loss"},
+                    labels={"Iteration": iteration_label, "Loss": "MAE (bookings/day)"},
                 )
                 fig_loss.update_layout(
                     plot_bgcolor="#ffffff",
