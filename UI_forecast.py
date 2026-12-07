@@ -475,7 +475,35 @@ with demand_tab:
         )
         st.plotly_chart(fig_forecast, width="stretch")
         st.subheader("Staff Planning")
-        st.caption("Front desk: 1 per 600 bookings; housekeeping: 1 per 75 room-nights.")
+        st.caption(
+            "Front desk staffing uses one person per 600 forecast bookings. "
+            "Housekeeping uses one person per 75 recorded room-nights in this backtest."
+        )
+        if model_choice == "All Models":
+            booking_columns = ["y_bookings", *model_col_map.values()]
+            comparable_days = (
+                df_pred.set_index("Date")
+                .reindex(columns=booking_columns)
+                .dropna()
+            )
+            weeks = comparable_days.resample("W-SUN")
+            weekly_totals = weeks.sum().loc[weeks.size().eq(7)]
+            if not weekly_totals.empty:
+                weekly_mae = (
+                    weekly_totals[list(model_col_map.values())]
+                    .sub(weekly_totals["y_bookings"], axis=0)
+                    .abs()
+                    .mean()
+                    .rename(index={column: model for model, column in model_col_map.items()})
+                )
+                recommended_model = weekly_mae.idxmin()
+                st.markdown(
+                    f"**Recommended for front desk planning: {recommended_model}** "
+                    f"had the lowest weekly MAE ({weekly_mae[recommended_model]:.2f} "
+                    f"bookings per week across {len(weekly_totals)} complete test weeks)."
+                )
+            else:
+                st.info("A model recommendation requires a complete test week shared by all four models.")
         staffing_models = (
             list(model_col_map)
             if model_choice == "All Models"
@@ -510,8 +538,8 @@ with demand_tab:
             staffing_plan_frames.append(
                 weekly_staffing[
                     [
-                        "Model",
                         "Week",
+                        "Model",
                         "Forecast_Bookings",
                         "Front_Desk",
                         "Housekeeping",
@@ -520,7 +548,9 @@ with demand_tab:
             )
 
         if staffing_plan_frames:
-            staffing_plan = pd.concat(staffing_plan_frames, ignore_index=True)
+            staffing_plan = pd.concat(staffing_plan_frames, ignore_index=True).sort_values(
+                "Week", kind="stable", ignore_index=True
+            )
             staffing_plan["Forecast_Bookings"] = staffing_plan[
                 "Forecast_Bookings"
             ].round().astype("Int64")
