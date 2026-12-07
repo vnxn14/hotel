@@ -3,10 +3,13 @@ import json
 import math
 import os
 from pathlib import Path
+import numpy as np
 import pandas as pd
 import plotly.express as px
 import plotly.graph_objects as go
 import streamlit as st
+from sklearn.neighbors import NearestNeighbors
+from sklearn.preprocessing import StandardScaler
 
 # ==========================================
 # 1. PAGE CONFIGURATION
@@ -36,6 +39,131 @@ def best_params_path(model_key: str, selected_series: str) -> Path:
         if path.is_file():
             return path
     return PROCESSED_DIR / f"best_params_{model_key}_{series_key}.json"
+
+
+@st.cache_data
+def load_historical_bookings(path: str) -> pd.DataFrame:
+    """Read the source booking data once and cache it for the dashboard session."""
+    return pd.read_csv(path)
+
+
+@st.cache_data
+def build_historical_weekly_index(
+    df: pd.DataFrame, hotel_type: str
+) -> pd.DataFrame:
+    """Build weekly booking, ADR, cancellation, and cyclical-seasonality history."""
+    required_columns = {
+        "hotel",
+        "arrival_date_year",
+        "arrival_date_week_number",
+        "adr",
+        "is_canceled",
+    }
+    missing_columns = required_columns.difference(df.columns)
+    if missing_columns:
+        raise ValueError(
+            f"Historical booking data is missing columns: {sorted(missing_columns)}"
+        )
+
+    history = df.copy()
+    if hotel_type != "All":
+        history = history[history["hotel"] == hotel_type]
+    if history.empty:
+        raise ValueError(f"No historical booking records found for {hotel_type}.")
+
+    week_columns = ["arrival_date_year", "arrival_date_week_number"]
+    weekly = history.groupby(week_columns).agg(
+        weekly_bookings=("hotel", "size"),
+        cancel_rate=("is_canceled", "mean"),
+    )
+    adr_by_week = (
+        history.loc[(history["is_canceled"] == 0) & (history["adr"] > 0)]
+        .groupby(week_columns)["adr"]
+        .mean()
+        .rename("avg_adr")
+    )
+    weekly = weekly.join(adr_by_week).reset_index()
+    overall_valid_adr = history.loc[
+        (history["is_canceled"] == 0) & (history["adr"] > 0), "adr"
+    ].mean()
+    weekly["avg_adr"] = weekly["avg_adr"].fillna(
+        0.0 if pd.isna(overall_valid_adr) else overall_valid_adr
+    )
+
+    week_number = pd.to_numeric(
+        weekly["arrival_date_week_number"], errors="coerce"
+    )
+    weekly["week_sin"] = np.sin(2 * np.pi * week_number / 52)
+    weekly["week_cos"] = np.cos(2 * np.pi * week_number / 52)
+    return weekly.sort_values(week_columns).reset_index(drop=True)
+
+
+def fit_historical_weekly_knn(
+    historical_weekly_index: pd.DataFrame,
+) -> tuple[NearestNeighbors, StandardScaler]:
+    """Scale weekly demand/seasonality features and fit the three-neighbor index."""
+    feature_columns = ["weekly_bookings", "week_sin", "week_cos"]
+    scaler = StandardScaler()
+    scaled_features = scaler.fit_transform(historical_weekly_index[feature_columns])
+    knn_index = NearestNeighbors(n_neighbors=3, metric="euclidean")
+    knn_index.fit(scaled_features)
+    return knn_index, scaler
+
+
+def generate_recommendation(
+    forecast_value: float,
+    historical_median: float,
+    target_week_num: int,
+    knn_index: NearestNeighbors,
+    scaler: StandardScaler,
+    historical_weekly_index: pd.DataFrame,
+) -> str:
+    """Combine nearest-week ADR/cancellation proxies with demand-based actions."""
+    if pd.isna(forecast_value) or pd.isna(historical_median) or historical_median <= 0:
+        return "Insufficient data for recommendation."
+
+    week_sin = np.sin(2 * np.pi * target_week_num / 52)
+    week_cos = np.cos(2 * np.pi * target_week_num / 52)
+    query_features = pd.DataFrame(
+        [[forecast_value, week_sin, week_cos]],
+        columns=["weekly_bookings", "week_sin", "week_cos"],
+    )
+    scaled_query = scaler.transform(query_features)
+    _, neighbor_indices = knn_index.kneighbors(scaled_query, n_neighbors=3)
+    similar_weeks = historical_weekly_index.iloc[neighbor_indices[0]]
+    recommended_adr = similar_weeks["avg_adr"].mean()
+    cancellation_risk = similar_weeks["cancel_rate"].mean()
+    diff_pct = ((forecast_value - historical_median) / historical_median) * 100
+
+    proxy_summary = (
+        f"Suggested target ADR: {recommended_adr:.2f} (mean for similar weeks)<br>"
+        f"Expected cancellation risk: {cancellation_risk:.1%}"
+    )
+    if diff_pct > 15:
+        return (
+            f"🔥 HIGH DEMAND ALERT (+{diff_pct:.1f}%):<br>"
+            f"{proxy_summary}<br>"
+            "- Raise room prices (Dynamic Pricing); benchmark against the suggested ADR<br>"
+            "- Tighten booking rules (Min-stay reqs)<br>"
+            "- Add extra staff shifts<br>"
+            "- Order extra supplies/linens"
+        )
+    if diff_pct < -15:
+        return (
+            f"❄️ LOW DEMAND ALERT ({diff_pct:.1f}%):<br>"
+            f"{proxy_summary}<br>"
+            "- Lower prices & run promotions; use the suggested ADR as a reference<br>"
+            "- Boost targeted marketing ads<br>"
+            "- Reduce labor costs/shifts<br>"
+            "- Delay non-urgent spending"
+        )
+    return (
+        f"✅ NORMAL DEMAND ({diff_pct:.1f}%):<br>"
+        f"{proxy_summary}<br>"
+        "- Keep pricing near the suggested ADR reference<br>"
+        "- Standard pricing and staffing levels<br>"
+        "- Proceed with regular operations"
+    )
 
 # ==========================================
 # 2. DATA LOADING & CACHING
@@ -196,35 +324,6 @@ with demand_tab:
         }
 
         # ==========================================
-        # 4. BUSINESS LOGIC (RECOMMENDATIONS)
-        # ==========================================
-        def generate_recommendation(forecast_value: float, historical_median: float) -> str:
-            """Returns HTML formatted action items based on forecast deviation from the median."""
-            if historical_median == 0:
-                return "Insufficient data for recommendation."
-
-            diff_pct = ((forecast_value - historical_median) / historical_median) * 100
-
-            if diff_pct > 15:
-                return (f"🔥 HIGH DEMAND ALERT (+{diff_pct:.1f}%):<br>"
-                        "- Raise room prices (Dynamic Pricing)<br>"
-                        "- Tighten booking rules (Min-stay reqs)<br>"
-                        "- Add extra staff shifts<br>"
-                        "- Order extra supplies/linens")
-
-            elif diff_pct < -15:
-                return (f"❄️ LOW DEMAND ALERT ({diff_pct:.1f}%):<br>"
-                        "- Lower prices & run promotions<br>"
-                        "- Boost targeted marketing ads<br>"
-                        "- Reduce labor costs/shifts<br>"
-                        "- Delay non-urgent spending")
-
-            else:
-                return (f"✅ NORMAL DEMAND ({diff_pct:.1f}%):<br>"
-                        "- Standard pricing & staffing levels<br>"
-                        "- Proceed with regular operations")
-
-        # ==========================================
         # 5. DATA PREPARATION (WEEKLY AGGREGATION)
         # ==========================================
         # Aggregate to weekly numbers for the main line chart
@@ -233,6 +332,24 @@ with demand_tab:
 
         # Calculate the weekly historical median to drive the recommendation system
         hist_weekly_median = df_hist["y_bookings"].median() * 7
+
+        historical_bookings = load_historical_bookings(
+            str(BASE_DIR / "hotel_bookings.csv")
+        )
+        historical_hotel_type = {
+            "City": "City Hotel",
+            "Resort": "Resort Hotel",
+            "All": "All",
+        }[hotel_choice]
+        historical_weekly_index = build_historical_weekly_index(
+            historical_bookings, historical_hotel_type
+        )
+        knn_index, knn_scaler = fit_historical_weekly_knn(
+            historical_weekly_index
+        )
+        forecast_week_numbers = (
+            pd.to_datetime(pred_weekly["Date"]).dt.isocalendar().week.astype(int)
+        )
 
         # ==========================================
         # 6. MAIN CHART: FORECAST VISUALIZATION
@@ -263,9 +380,19 @@ with demand_tab:
 
             for name, model in models_to_plot.items():
                 col_name = model["column"]
-                recommendations = pred_weekly[col_name].apply(
-                    lambda value: generate_recommendation(value, hist_weekly_median)
-                )
+                recommendations = [
+                    generate_recommendation(
+                        forecast_value=value,
+                        historical_median=hist_weekly_median,
+                        target_week_num=week_number,
+                        knn_index=knn_index,
+                        scaler=knn_scaler,
+                        historical_weekly_index=historical_weekly_index,
+                    )
+                    for value, week_number in zip(
+                        pred_weekly[col_name], forecast_week_numbers
+                    )
+                ]
 
                 fig_forecast.add_trace(go.Scatter(
                     # Start from the last historical observation so both forecasts visibly
@@ -279,14 +406,24 @@ with demand_tab:
                         f"<b>Week:</b> %{{x}}<br><b>{name}:</b> %{{y:.0f}} bookings"
                         "<br><br>%{customdata}<extra></extra>"
                     ),
-                    customdata=["Historical baseline"] + recommendations.tolist(),
+                    customdata=["Historical baseline"] + recommendations,
                     showlegend=True
                 ))
         else:
             selected_col = model_col_map[model_choice]
-            pred_weekly["Recommendation"] = pred_weekly[selected_col].apply(
-                lambda value: generate_recommendation(value, hist_weekly_median)
-            )
+            pred_weekly["Recommendation"] = [
+                generate_recommendation(
+                    forecast_value=value,
+                    historical_median=hist_weekly_median,
+                    target_week_num=week_number,
+                    knn_index=knn_index,
+                    scaler=knn_scaler,
+                    historical_weekly_index=historical_weekly_index,
+                )
+                for value, week_number in zip(
+                    pred_weekly[selected_col], forecast_week_numbers
+                )
+            ]
 
             fig_forecast.add_trace(go.Scatter(
                 x=pred_weekly["Date"],
