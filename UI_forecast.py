@@ -538,6 +538,7 @@ with demand_tab:
             staffing_plan_frames.append(
                 weekly_staffing[
                     [
+                        "Date",
                         "Week",
                         "Model",
                         "Forecast_Bookings",
@@ -551,10 +552,39 @@ with demand_tab:
             staffing_plan = pd.concat(staffing_plan_frames, ignore_index=True).sort_values(
                 "Week", kind="stable", ignore_index=True
             )
+            highlighted_rows = pd.Index([])
+            if model_choice == "All Models":
+                actual_by_week = actual_test_weekly.set_index("Date")["y_bookings"]
+                weekly_errors = staffing_plan["Forecast_Bookings"].sub(
+                    staffing_plan["Date"].map(actual_by_week)
+                ).abs()
+                complete_comparisons = weekly_errors.groupby(staffing_plan["Date"]).transform(
+                    "count"
+                ).eq(len(model_col_map))
+                lowest_error = weekly_errors.groupby(staffing_plan["Date"]).transform("min")
+                highlighted_rows = staffing_plan.index[
+                    complete_comparisons & weekly_errors.eq(lowest_error)
+                ]
+                if len(highlighted_rows):
+                    st.caption(
+                        "Highlighted rows had the closest forecast to actual bookings in each "
+                        "displayed test week. The overall recommendation above is for planning ahead."
+                    )
+            staffing_plan = staffing_plan.drop(columns="Date")
             staffing_plan["Forecast_Bookings"] = staffing_plan[
                 "Forecast_Bookings"
             ].round().astype("Int64")
-            st.dataframe(staffing_plan, hide_index=True, width="stretch")
+            if len(highlighted_rows):
+                staffing_display = staffing_plan.style.apply(
+                    lambda row: [
+                        "background-color: #dcfce7; color: #14532d; font-weight: bold"
+                        if row.name in highlighted_rows else ""
+                    ] * len(row),
+                    axis=1,
+                )
+            else:
+                staffing_display = staffing_plan
+            st.dataframe(staffing_display, hide_index=True, width="stretch")
         else:
             st.info("Staff planning is not available for the selected model and hotel.")
     elif view_choice == "Models":
