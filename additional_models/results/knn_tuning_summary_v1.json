@@ -1,0 +1,95 @@
+{
+    "model": "K-Nearest Neighbors",
+    "version": "Tuned V1",
+    "GridSearchCV": true,
+    "search_method": "GridSearchCV",
+    "parameter_grid": {
+        "model__n_neighbors": [
+            5,
+            15,
+            31
+        ],
+        "model__weights": [
+            "uniform",
+            "distance"
+        ]
+    },
+    "number_of_candidates": 6,
+    "CV_name": "StratifiedGroupKFold",
+    "CV_folds": 3,
+    "shuffle": true,
+    "random_state": 42,
+    "scoring": "f1",
+    "selected_best_hyperparameters": {
+        "model__n_neighbors": 15,
+        "model__weights": "distance"
+    },
+    "best_mean_cv_f1": 0.6499797437940078,
+    "best_std_cv_f1": 0.006304345378501129,
+    "best_index": 3,
+    "threshold": 0.5,
+    "six_external_validation_metrics": {
+        "Accuracy": 0.7707363580281532,
+        "Precision": 0.737750045879978,
+        "Recall": 0.6018865099565803,
+        "F1-score": 0.6629287598944591,
+        "ROC-AUC": 0.8197462071423246,
+        "PR-AUC (AP)": 0.7814166861830014
+    },
+    "all_six_final_external_validation_metrics": {
+        "Accuracy": 0.7707363580281532,
+        "Precision": 0.737750045879978,
+        "Recall": 0.6018865099565803,
+        "F1-score": 0.6629287598944591,
+        "ROC-AUC": 0.8197462071423246,
+        "PR-AUC (AP)": 0.7814166861830014
+    },
+    "Overall_Score": 72.9077427847416,
+    "Overall Score": 72.9077427847416,
+    "training_size": 83364,
+    "validation_size": 17831,
+    "raw_input_features": [
+        "hotel",
+        "lead_time",
+        "deposit_type",
+        "market_segment",
+        "distribution_channel",
+        "customer_type",
+        "arrival_month_num",
+        "arrival_date_day_of_month",
+        "arrival_season",
+        "is_weekend_arrival",
+        "stays_in_weekend_nights",
+        "stays_in_week_nights",
+        "total_stay_nights",
+        "weekend_stay_ratio",
+        "adults",
+        "children",
+        "babies",
+        "total_guests",
+        "has_children",
+        "country",
+        "meal",
+        "is_repeated_guest",
+        "previous_cancellations",
+        "previous_bookings_not_canceled",
+        "has_booking_history",
+        "historical_cancellation_rate",
+        "reserved_room_type",
+        "has_agent",
+        "has_company"
+    ],
+    "raw_input_feature_count": 29,
+    "search_time_seconds": 2639.8459491000003,
+    "full_validation_inference_time_seconds": 94.67900839999947,
+    "python_version": "3.13.14 (tags/v3.13.14:fd17997, Jun 10 2026, 13:03:48) [MSC v.1944 64 bit (AMD64)]",
+    "python_platform": "Windows-11-10.0.26300-SP0",
+    "scikit_learn_version": "1.9.0",
+    "relative_output_paths": {
+        "model": "additional_models/saved_models/knn_tuned_v1.joblib",
+        "tuned_results": "additional_models/results/knn_tuned_v1_results.csv",
+        "cv_results": "additional_models/results/knn_cv_results_v1.csv",
+        "summary": "additional_models/results/knn_tuning_summary_v1.json",
+        "comparison": "additional_models/results/knn_default_vs_tuned_v1_comparison.csv"
+    }
+}
