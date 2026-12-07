@@ -229,6 +229,15 @@ with demand_tab:
         # ==========================================
         # Aggregate to weekly numbers for the main line chart
         hist_weekly = df_hist.set_index("Date")["y_bookings"].resample("W-SUN").sum().reset_index()
+        # The ML prediction file contains actual y_bookings for the held-out
+        # test dates. Aggregate those same dates to weeks for an apples-to-apples
+        # comparison with the weekly model forecasts.
+        actual_test_weekly = (
+            df_ml_pred.set_index("Date")["y_bookings"]
+            .resample("W-SUN")
+            .sum()
+            .reset_index()
+        )
         pred_weekly = df_pred.set_index("Date").resample("W-SUN").sum().reset_index()
 
         # Calculate the weekly historical median to drive the recommendation system
@@ -300,6 +309,21 @@ with demand_tab:
                 ),
                 customdata=pred_weekly["Recommendation"],
             ))
+
+        # Show actual bookings over the same held-out dates as the forecasts.
+        # Draw this last so the comparison line remains visible where it overlaps
+        # the forecast lines.
+        fig_forecast.add_trace(go.Scatter(
+            x=actual_test_weekly["Date"],
+            y=actual_test_weekly["y_bookings"],
+            mode="lines",
+            name="Actual Bookings (test period)",
+            line=dict(color="#111827", dash="dash", width=2),
+            hovertemplate=(
+                "<b>Week:</b> %{x}<br>"
+                "<b>Actual bookings:</b> %{y:.0f}<extra></extra>"
+            ),
+        ))
 
         # Chart Styling
         fig_forecast.update_layout(
