@@ -1044,26 +1044,51 @@ with room_tab:
         st.plotly_chart(fig_room_mix, width="stretch")
 
         st.markdown("### 📝 Operational Suggestions")
-        room_totals = (
-            demand_mix[demand_mix["Type"] == "Predicted"]
-            .groupby("Room Type")["Volume"]
+
+        def generate_room_recommendation(
+            room_type: str, pred_vol: float, hist_vol: float
+        ) -> str:
+            """Return room-specific operational advice from its 4-week volume change."""
+            if hist_vol > 0:
+                diff_pct = ((pred_vol - hist_vol) / hist_vol) * 100
+            else:
+                diff_pct = 100.0 if pred_vol > 0 else 0.0
+
+            if diff_pct > 15:
+                return (
+                    f"**Room Type {room_type} — 🔥 High Demand (+{diff_pct:.1f}%)**<br>"
+                    "Maintain strict pricing and prioritize housekeeping for this room type."
+                )
+            if diff_pct < -15:
+                return (
+                    f"**Room Type {room_type} — ❄️ Low Demand ({diff_pct:.1f}%)**<br>"
+                    "Run targeted promotions and consider using this room type for check-in upgrades."
+                )
+            return (
+                f"**Room Type {room_type} — ✅ Normal Demand ({diff_pct:+.1f}%)**<br>"
+                "Maintain standard pricing, housekeeping, and operating procedures."
+            )
+
+        room_volume_summary = (
+            demand_mix.groupby(["Room Type", "Type"])["Volume"]
             .sum()
-            .sort_values(ascending=False)
-        )
-        ranked_suggestions = (
-            ("Highest Demand", "Prioritize housekeeping schedules and hold strict pricing since this category will sell out fast."),
-            ("Moderate Demand", "Use this inventory for targeted check-in upgrades if the highest-demand room gets overbooked."),
-            ("Lowest Demand", "Run targeted promotions, discounts, or marketing campaigns to stimulate bookings for this room type."),
+            .unstack(fill_value=0)
+            .reindex(room_types, fill_value=0)
+            .reindex(columns=["Historical", "Predicted"], fill_value=0)
         )
         suggestion_columns = st.columns(3)
-        for column, (rank, advice), (room_type, volume) in zip(
-            suggestion_columns, ranked_suggestions, room_totals.items()
-        ):
+        for column, room_type in zip(suggestion_columns, room_types):
+            hist_vol = float(room_volume_summary.loc[room_type, "Historical"])
+            pred_vol = float(room_volume_summary.loc[room_type, "Predicted"])
             with column:
-                st.markdown(f"**{rank}**")
-                st.markdown(f"Room Type {room_type}")
-                st.write(advice)
-                st.caption(f"4-week forecast: {volume:,.0f}")
+                st.markdown(
+                    generate_room_recommendation(room_type, pred_vol, hist_vol),
+                    unsafe_allow_html=True,
+                )
+                st.caption(
+                    f"Previous 4 weeks: {hist_vol:,.0f} bookings · "
+                    f"Forecast 4 weeks: {pred_vol:,.0f} bookings"
+                )
 
     elif room_view_choice == "Models":
         st.title("Room Type Models")
