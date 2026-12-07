@@ -847,6 +847,12 @@ with room_tab:
                 historical = pd.read_csv(
                     history_path, parse_dates=["arrival_date"]
                 )
+                test_path = PROCESSED_DIR / f"ts_room_{room_type}_features_test.csv"
+                actual_test = (
+                    pd.read_csv(test_path, parse_dates=["arrival_date"])
+                    if test_path.is_file()
+                    else pd.DataFrame()
+                )
                 if {"arrival_date", "y_bookings"}.issubset(historical.columns):
                     historical = historical.rename(
                         columns={"arrival_date": "Date", "y_bookings": "Volume"}
@@ -866,8 +872,25 @@ with room_tab:
                 else:
                     historical = pd.DataFrame()
 
+                if {"arrival_date", "y_bookings"}.issubset(actual_test.columns):
+                    actual_rows = actual_test.rename(
+                        columns={"arrival_date": "Date", "y_bookings": "Volume"}
+                    )
+                    actual_rows["Date"] = pd.to_datetime(
+                        actual_rows["Date"], errors="coerce"
+                    )
+                    actual_rows = actual_rows[
+                        actual_rows["Date"].between(
+                            forecast_start, forecast_end, inclusive="left"
+                        )
+                    ][["Date", "Volume"]].head(28)
+                    actual_rows["Room Type"] = room_type
+                    actual_rows["Type"] = "Actual (test)"
+                else:
+                    actual_rows = pd.DataFrame()
+
                 if not historical.empty and not prediction_rows.empty:
-                    demand_parts.extend([historical, prediction_rows])
+                    demand_parts.extend([historical, actual_rows, prediction_rows])
                     continue
 
             sample_rows = dummy_demand_mix[
@@ -894,20 +917,29 @@ with room_tab:
             y="Volume",
             color="Room Type",
             line_dash="Type",
-            line_dash_map={"Historical": "solid", "Predicted": "dash"},
+            line_dash_map={
+                "Historical": "solid",
+                "Actual (test)": "solid",
+                "Predicted": "dash",
+            },
             color_discrete_map={"A": "#008c78", "D": "#e58b22", "E": "#6172c9"},
-            category_orders={"Room Type": room_types, "Type": ["Historical", "Predicted"]},
+            category_orders={
+                "Room Type": room_types,
+                "Type": ["Historical", "Actual (test)", "Predicted"],
+            },
             labels={"Date": "Date", "Volume": "Bookings", "Type": "Series"},
         )
         room_colors = {"A": "#008c78", "D": "#e58b22", "E": "#6172c9"}
         for trace in fig_room_mix.data:
             room_type = trace.name.split(",")[0]
             is_historical = "Historical" in trace.name
+            is_actual = "Actual (test)" in trace.name
             trace.update(
                 mode="lines",
                 line={
                     "color": "#000000" if is_historical else room_colors[room_type],
-                    "dash": "solid" if is_historical else "dash",
+                    "dash": "dash" if "Predicted" in trace.name else "solid",
+                    "width": 2.5 if is_actual else 1.5,
                 },
             )
         fig_room_mix.add_shape(
