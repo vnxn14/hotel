@@ -136,20 +136,19 @@ def render_overview() -> None:
                 fig_deposit.update_layout(showlegend=False, height=360, yaxis_range=[0, 110])
                 st.plotly_chart(fig_deposit, width="stretch")
 
-            request_rates = df.groupby("total_of_special_requests", observed=True)["is_canceled"].agg(
-                cancellation_rate="mean", records="size"
+            request_counts = df.groupby("total_of_special_requests", observed=True)["is_canceled"].agg(
+                canceled_bookings="sum", records="size"
             ).reset_index()
-            request_rates["cancellation_rate"] *= 100
             fig_requests = px.bar(
-                request_rates, x="total_of_special_requests", y="cancellation_rate", text="cancellation_rate",
-                hover_data={"records": ":,", "cancellation_rate": ":.1f"},
+                request_counts, x="total_of_special_requests", y="canceled_bookings", text="canceled_bookings",
+                hover_data={"records": ":,", "canceled_bookings": ":,"},
                 labels={"total_of_special_requests": "Number of special requests",
-                        "cancellation_rate": "Canceled bookings (%)"},
-                title="Bookings with more requests are canceled less often",
-                color="cancellation_rate", color_continuous_scale="Tealgrn",
+                        "canceled_bookings": "Canceled bookings", "records": "Total bookings"},
+                title="Canceled bookings by number of special requests",
+                color="canceled_bookings", color_continuous_scale="Tealgrn",
             )
-            fig_requests.update_traces(texttemplate="%{text:.1f}%", textposition="outside")
-            request_axis_max = max(10, min(110, request_rates["cancellation_rate"].max() * 1.2))
+            fig_requests.update_traces(texttemplate="%{text:,d}", textposition="outside")
+            request_axis_max = max(1, request_counts["canceled_bookings"].max() * 1.2)
             fig_requests.update_layout(height=340, yaxis_range=[0, request_axis_max])
             st.plotly_chart(fig_requests, width="stretch")
 
