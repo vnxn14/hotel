@@ -176,6 +176,19 @@ def show_method(experiment, *, comparison=False):
 
 def show_profiles(profiles, segment, context):
     st.markdown("#### Cluster Characteristics and Business Insights")
+    columns = ["Cluster", "Cluster Name", "Bookings"]
+    if segment == "booking" and "Cancellation Rate (%)" in profiles:
+        st.markdown("##### Observed Cancellations by Cluster")
+        columns += ["Known Outcomes", "Canceled Bookings", "Cancellation Rate (%)"]
+        st.dataframe(profiles[columns], use_container_width=True, hide_index=True)
+    if segment == "guest" and "Room-Night Share (%)" in profiles:
+        st.markdown("##### Booked Room Nights by Cluster")
+        columns += ["Share (%)", "Avg total_stay_nights", "Booked Room Nights", "Room-Night Share (%)"]
+        st.dataframe(
+            profiles[columns].rename(columns={"Share (%)": "Booking Share (%)", "Avg total_stay_nights": "Average Stay Nights"}),
+            use_container_width=True, hide_index=True,
+        )
+        st.caption("Booked room nights include canceled reservations and reflect the stay lengths in the historical booking records.")
     for _, row in profiles.iterrows():
         description, action = explain_cluster(row, segment, context=context)
         with st.container(border=True):
@@ -475,6 +488,16 @@ def show_report(segment, selected, mode, result, results, ranked, winners, conte
             f"{int(row['Bookings']):,} records ({row['Share (%)']:.2f}%)",
             facts, row["Distinguishing Characteristics"], recommendations.replace("**", ""),
         ])
+        if segment == "booking" and pd.notna(row.get("Cancellation Rate (%)")):
+            lines.append(
+                f"Observed cancellations · {row['Canceled Bookings']:,} of {row['Known Outcomes']:,} "
+                f"known outcomes ({row['Cancellation Rate (%)']:.2f}%)"
+            )
+        if segment == "guest" and pd.notna(row.get("Room-Night Share (%)")):
+            lines.append(
+                f"Booked room nights · {row['Booked Room Nights']:,.0f} "
+                f"({row['Room-Night Share (%)']:.2f}% of all booked room nights)"
+            )
     lines.extend(["", "Final Conclusion", conclusion])
     st.download_button(
         "Download Summary Report (TXT)", data="\n".join(lines),
@@ -620,7 +643,7 @@ if page == "Segmentation":
         st.rerun()
 
     spec = SEGMENTS[segment]
-    st.subheader(f"{spec.title} Clustering")
+    st.subheader(spec.topic)
     df = st.session_state.processed_df
     defaults = model_attributes(df, spec.attributes)
     safe_options = model_attributes(df, df.columns)

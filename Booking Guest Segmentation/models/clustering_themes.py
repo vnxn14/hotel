@@ -8,6 +8,7 @@ import pandas as pd
 @dataclass(frozen=True)
 class SegmentationProfile:
     title: str
+    topic: str
     attributes: tuple[str, ...]
     profile_means: tuple[str, ...]
     recommendation: str
@@ -19,31 +20,33 @@ class SegmentationProfile:
 SEGMENTS = {
     "booking": SegmentationProfile(
         title="Booking",
+        topic="Booking Lead Time, Channel & Cancellation Risk",
         numeric_weight=0.45,
         attributes=(
-            "lead_time", "adr", "arrival_season",
+            "lead_time", "market_segment", "deposit_type", "arrival_season",
         ),
         profile_means=(
             "is_repeated_guest", "previous_cancellations", "previous_bookings_not_canceled",
             "stays_in_weekend_nights", "stays_in_week_nights", "weekend_stay_ratio",
             "total_of_special_requests", "adr",
         ),
-        recommendation="Use arrival season, booking lead time and room rates to plan offers.",
+        recommendation="Compare cancellation rates by lead time, market segment, and deposit type.",
         profile_modes=(
             "market_segment", "distribution_channel", "arrival_date_month", "arrival_season",
-            "meal", "reserved_room_type", "country", "hotel",
+            "meal", "reserved_room_type", "country", "hotel", "deposit_type",
         ),
     ),
     "guest": SegmentationProfile(
         title="Guest",
+        topic="Travel Party, Stay Patterns & Room-Night Demand",
         numeric_weight=0.28,
-        attributes=("total_stay_nights", "adr", "party_composition"),
+        attributes=("party_composition", "total_stay_nights", "weekend_stay_ratio", "arrival_season"),
         profile_means=(
             "adults", "children", "babies", "total_guests", "total_stay_nights",
             "has_children", "weekend_stay_ratio", "adr",
         ),
         recommendation="Match room configurations and packages to party composition and stay length.",
-        profile_modes=("party_composition",),
+        profile_modes=("party_composition", "arrival_season", "hotel", "reserved_room_type"),
     ),
 }
 
@@ -205,6 +208,9 @@ def profile_table(
         else:
             references[column] = 100 * values.astype(str).value_counts() / len(clustered)
     rows = []
+    total_nights = 0
+    if segment == "guest" and "total_stay_nights" in clustered:
+        total_nights = pd.to_numeric(clustered["total_stay_nights"], errors="coerce").sum()
     for cluster_id, group in clustered.groupby("cluster"):
         stats = {}
         for column in spec.profile_means:
@@ -236,6 +242,13 @@ def profile_table(
             outcomes = pd.to_numeric(group["is_canceled"], errors="coerce").astype(float)
             known = outcomes[outcomes.isin([0, 1])]
             stats["Cancellation Rate (%)"] = round(100 * known.mean(), 2)
+            if segment == "booking":
+                stats["Known Outcomes"] = len(known)
+                stats["Canceled Bookings"] = int(known.sum())
+        if segment == "guest" and "total_stay_nights" in group:
+            nights = pd.to_numeric(group["total_stay_nights"], errors="coerce").sum(min_count=1)
+            stats["Booked Room Nights"] = nights
+            stats["Room-Night Share (%)"] = round(100 * nights / total_nights, 2) if total_nights > 0 else float("nan")
 
         for column in attributes:
             if column not in group:
