@@ -174,8 +174,7 @@ def show_method(experiment, *, comparison=False):
         )
 
 
-def show_profiles(profiles, segment, context):
-    st.markdown("#### Cluster Characteristics and Business Insights")
+def show_topic_summary(profiles, segment):
     columns = ["Cluster", "Cluster Name", "Bookings"]
     if segment == "booking" and "Cancellation Rate (%)" in profiles:
         st.markdown("##### Observed Cancellations by Cluster")
@@ -189,6 +188,11 @@ def show_profiles(profiles, segment, context):
             use_container_width=True, hide_index=True,
         )
         st.caption("Booked room nights include canceled reservations and reflect the stay lengths in the historical booking records.")
+
+
+def show_profiles(profiles, segment, context):
+    st.markdown("#### Cluster Characteristics and Business Insights")
+    show_topic_summary(profiles, segment)
     for _, row in profiles.iterrows():
         description, action = explain_cluster(row, segment, context=context)
         with st.container(border=True):
@@ -586,6 +590,8 @@ if __name__ == "__main__":
                 st.session_state.active_page = page_key
                 st.rerun()
         page = st.session_state.active_page
+elif __name__ == "segmentation_eda":
+    page = "Segmentation EDA"
 else:
     page = st.radio(
         "Segmentation view",
@@ -630,7 +636,37 @@ except (OSError, ValueError, TypeError, OverflowError) as exc:
 suggestion_context = cluster_suggestion_context(st.session_state.processed_df) if page is not None else None
 
 
-if page == "Segmentation":
+if page == "Segmentation EDA":
+    df = st.session_state.processed_df
+    booking_eda, guest_eda = st.tabs(["Booking Clusters", "Guest Clusters"])
+    for segment, tab in zip(("booking", "guest"), (booking_eda, guest_eda)):
+        with tab:
+            spec = SEGMENTS[segment]
+            st.subheader(spec.topic)
+            attributes = tuple(model_attributes(df, spec.attributes))
+            st.caption("K-Means attributes · " + ", ".join(map(feature_label, attributes)))
+            if len(attributes) != len(spec.attributes) or len(df) <= spec.default_clusters:
+                st.info("This topic needs all its default attributes and more valid records than clusters.")
+                continue
+            run_key = f"overview_run_{segment}_clusters"
+            if st.button("Load Cluster Summary", key=f"overview_load_{segment}_clusters"):
+                st.session_state[run_key] = dataset_version
+            if st.session_state.get(run_key) != dataset_version:
+                continue
+            jobs = get_model_jobs(str(dataset_path), dataset_version, segment, attributes, df)
+            results, pending = model_results(jobs, ["K-Means"], "default")
+            if pending:
+                show_pending(pending)
+            result = results.get("K-Means")
+            if result is not None:
+                model = result.get("default", {})
+                error = result.get("error") or model.get("metrics", {}).get("error")
+                if error:
+                    st.error(error)
+                else:
+                    show_topic_summary(model["profiles"], segment)
+
+elif page == "Segmentation":
     segment = st.session_state.get("active_segment", "booking")
     booking_tab, guest_tab = st.columns(2)
     if booking_tab.button("Booking Segmentation", key="open_booking_segmentation", use_container_width=True,

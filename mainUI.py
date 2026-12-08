@@ -35,6 +35,16 @@ def load_base_data() -> pd.DataFrame:
     return frame
 
 
+def render_segmentation(run_name: str) -> None:
+    if not SEGMENTATION_UI.is_file():
+        st.error("Segmentation dashboard file not found.")
+        return
+    segmentation_dir = str(SEGMENTATION_UI.parent)
+    if segmentation_dir not in sys.path:
+        sys.path.append(segmentation_dir)
+    runpy.run_path(str(SEGMENTATION_UI), run_name=run_name)
+
+
 def render_overview() -> None:
     st.header("Dataset Overview")
     st.write(
@@ -144,6 +154,8 @@ def render_overview() -> None:
             st.plotly_chart(fig_requests, width="stretch")
 
         with segment_eda:
+            render_segmentation("segmentation_eda")
+            st.divider()
             st.caption("These summaries compare typical room rates, stay lengths, and guest groups.")
             rate_by_segment = df.groupby(["market_segment", "hotel"], observed=True).agg(
                 median_adr=("adr", "median"), records=("adr", "size")
@@ -269,13 +281,7 @@ if active_page == "Cancellation risk":
 
 if active_page == "Guest & booking segmentation":
     st.header("Guest & Booking Segmentation")
-    if SEGMENTATION_UI.is_file():
-        segmentation_dir = str(SEGMENTATION_UI.parent)
-        if segmentation_dir not in sys.path:
-            sys.path.append(segmentation_dir)
-        runpy.run_path(str(SEGMENTATION_UI), run_name="segmentation_dashboard")
-    else:
-        st.error("Segmentation dashboard file not found.")
+    render_segmentation("segmentation_dashboard")
 
 
 if active_page == "Forecasting":
