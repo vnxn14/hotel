@@ -171,6 +171,31 @@ GUEST_PARTY_NAMES = {
     "Three or More Adults": "Adult Group Stays",
 }
 
+NUMERIC_CLUSTER_LABELS = {
+    "lead_time": ("Shorter Lead Time", "Longer Lead Time"),
+    "historical_cancellation_rate": ("Lower Prior Cancellation Rate", "Higher Prior Cancellation Rate"),
+    "total_stay_nights": ("Shorter Stays", "Longer Stays"),
+    "weekend_stay_ratio": ("Lower Weekend Share", "Higher Weekend Share"),
+}
+
+CATEGORICAL_CLUSTER_LABELS = {
+    "party_composition": GUEST_PARTY_NAMES,
+    "market_segment": {
+        "Online TA": "Online Travel Agency Bookings",
+        "Offline TA/TO": "Offline Travel Agency Bookings",
+        "Direct": "Direct Bookings",
+        "Corporate": "Corporate Bookings",
+        "Groups": "Group Bookings",
+    },
+    "deposit_type": {
+        "No Deposit": "No Deposit",
+        "Non Refund": "Nonrefundable Deposit",
+        "Refundable": "Refundable Deposit",
+    },
+    "is_repeated_guest": {"0": "First-Time Guests", "1": "Repeat Guests"},
+    "has_children": {"0": "Parties Without Children", "1": "Parties with Children"},
+}
+
 
 def distinguishing_features(stats, references):
     differences = []
@@ -180,16 +205,18 @@ def distinguishing_features(stats, references):
             average, deviation = reference
             value = stats.get(f"Avg {column}")
             if pd.notna(value) and deviation > 0 and value != average:
-                direction = "Higher" if value > average else "Lower"
+                lower, higher = NUMERIC_CLUSTER_LABELS.get(column, (f"Lower {label}", f"Higher {label}"))
+                name = higher if value > average else lower
                 detail = f"{label} averages {value:.2f} versus {average:.2f} overall"
-                differences.append((abs(value - average) / deviation, f"{direction} {label}", detail))
+                differences.append((abs(value - average) / deviation, name, detail))
         else:
             category = stats.get(f"Top {column}")
             observed = stats.get(f"Top {column} Share (%)")
             overall = reference.get(category, 0)
             if observed is not None and observed > overall:
                 detail = f"{label} {category} accounts for {observed:.1f}% versus {overall:.1f}% overall"
-                differences.append(((observed - overall) / 50, f"{category} {label}", detail))
+                name = CATEGORICAL_CLUSTER_LABELS.get(column, {}).get(category, f"{label} ({category})")
+                differences.append(((observed - overall) / 50, name, detail))
     return sorted(differences, key=lambda item: -item[0])[:2]
 
 
@@ -261,14 +288,10 @@ def profile_table(
                 if not counts.empty:
                     stats[f"Top {column}"] = str(counts.index[0])
                     stats[f"Top {column} Share (%)"] = round(100 * counts.iloc[0] / len(group), 2)
-        name = cluster_name(stats, segment)
-        party = stats.get("Top party_composition")
-        if (
-            segment == "guest" and "party_composition" in attributes
-            and party in GUEST_PARTY_NAMES and stats.get("Top party_composition Share (%)", 0) >= 90
-        ):
-            name = GUEST_PARTY_NAMES[party]
         differences = distinguishing_features(stats, references)
+        name = " · ".join(item[1] for item in differences)
+        if not name:
+            name = f"Mixed {spec.title} Patterns" if attributes else cluster_name(stats, segment)
         rows.append({
             "Cluster": int(cluster_id),
             "Cluster Name": name,
@@ -276,15 +299,9 @@ def profile_table(
             "Share (%)": round(100 * len(group) / len(clustered), 2),
             "Selected Attributes": ", ".join(attributes),
             "Distinguishing Characteristics": " · ".join(item[2] for item in differences),
-            "_Name Detail": differences[0][1] if differences else "",
             **stats,
         })
-    profiles = pd.DataFrame(rows)
-    if profiles.empty:
-        return profiles
-    repeated = profiles["Cluster Name"].duplicated(keep=False) & profiles["_Name Detail"].ne("")
-    profiles.loc[repeated, "Cluster Name"] += " · " + profiles.loc[repeated, "_Name Detail"]
-    return profiles.drop(columns="_Name Detail")
+    return pd.DataFrame(rows)
 
 
 @dataclass(frozen=True)
