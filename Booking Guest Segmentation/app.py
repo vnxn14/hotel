@@ -253,7 +253,11 @@ def summary_text(algorithm, model):
     )
 
 
-def show_cluster_charts(experiment, algorithm, model, names):
+def show_cluster_charts(experiment, algorithm, model, *, show_distribution=True):
+    names = {
+        int(row["Cluster"]): f"{row['Cluster Name']} (Cluster {int(row['Cluster'])})"
+        for _, row in model["profiles"].iterrows()
+    }
     labels = model["labels"]
     colors = ["#3664B7", "#C17E00", "#248A45", "#B7472A"]
     if len(names) > len(colors):
@@ -294,6 +298,9 @@ def show_cluster_charts(experiment, algorithm, model, names):
     if algorithm == "Agglomerative Clustering" and len(experiment.fit_rows) < len(labels):
         st.caption("Records outside the training sample are assigned to the nearest representative mean.")
 
+    if not show_distribution:
+        return names
+
     distribution = model["profiles"].assign(
         Segment=model["profiles"]["Cluster"].map(names),
         Share=model["profiles"]["Share (%)"].map(lambda value: f"{value:.2f}%"),
@@ -305,6 +312,7 @@ def show_cluster_charts(experiment, algorithm, model, names):
     chart.update_layout(showlegend=False, height=max(260, 45 * len(names) + 80))
     st.markdown("#### Cluster Distribution")
     st.plotly_chart(chart, use_container_width=True, config={"displaylogo": False})
+    return names
 
 
 def show_segmentation(jobs, result, algorithm, mode, context):
@@ -315,15 +323,11 @@ def show_segmentation(jobs, result, algorithm, mode, context):
         return
 
     profiles = model["profiles"]
-    names = {
-        int(row["Cluster"]): f"{row['Cluster Name']} (Cluster {int(row['Cluster'])})"
-        for _, row in profiles.iterrows()
-    }
     st.divider()
     st.markdown(f"#### {MODE_LABELS[mode]} Model")
     st.write(f"**{PARAMETER_LABELS[mode]}** · {parameters_text(model['parameters'])}")
     st.write(summary_text(algorithm, model))
-    show_cluster_charts(jobs.experiment, algorithm, model, names)
+    names = show_cluster_charts(jobs.experiment, algorithm, model)
     st.markdown("#### Clustering Evaluation")
     show_metric_cards(model["metrics"])
     show_method(jobs.experiment)
@@ -699,6 +703,7 @@ if page == "Segmentation EDA":
                 if error:
                     st.error(error)
                 else:
+                    show_cluster_charts(jobs.experiment, "K-Means", model, show_distribution=False)
                     show_topic_summary(model["profiles"], segment, show_chart=True)
 
 elif page == "Segmentation":
