@@ -241,7 +241,7 @@ class Experiment:
                 stability.append((refit_transform.encode(refit_data), refit_transform.encode(evaluation_data)))
 
         # A common linear projection places records and fitted centers on the same axes.
-        projection = PCA(n_components=min(2, training.matrix.shape[1]), random_state=SEED)
+        projection = PCA(n_components=min(3, *training.matrix.shape), random_state=SEED)
         projection.fit(training.matrix)
         plot_rows = np.sort(order[:min(n, PLOT_LIMIT)])
         plot_points = project(projection, transform.encode(source.iloc[plot_rows]).matrix)

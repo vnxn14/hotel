@@ -266,30 +266,57 @@ def show_cluster_charts(experiment, algorithm, model, *, show_distribution=True)
     plot_rows = experiment.plot_rows
     coordinates = experiment.plot_points
     points = pd.DataFrame({
-        "PCA 1": coordinates[:, 0], "PCA 2": coordinates[:, 1],
+        "PC1": coordinates[:, 0], "PC2": coordinates[:, 1],
         "Cluster": [names[cluster] for cluster in labels[plot_rows]],
         "Record Index": experiment.source.index.to_numpy()[plot_rows],
     })
-    fig = px.scatter(
-        points, x="PCA 1", y="PCA 2", color="Cluster",
-        hover_data={"Record Index": True, "PCA 1": ":.3f", "PCA 2": ":.3f"},
+    st.markdown("#### Interactive Clustering")
+    variance = experiment.projection.explained_variance_ratio_
+    view = "2D"
+    if len(variance) >= 3:
+        view = st.radio(
+            "PCA plot dimensions", ["2D", "3D"], horizontal=True,
+            key=f"cluster_dimensions_{experiment.segment}",
+        )
+        st.caption(
+            f"2D explains {variance[:2].sum():.1%} of the variance. "
+            f"3D explains {variance[:3].sum():.1%}, with PC3 adding {variance[2]:.1%}."
+        )
+    else:
+        st.caption(f"The 2D view explains {variance[:2].sum():.1%} of the variance. This selection has fewer than three PCA components.")
+
+    is_3d = view == "3D"
+    scatter = px.scatter_3d if is_3d else px.scatter
+    centers = model["centers"]
+    axes = {"x": "PC1", "y": "PC2"}
+    center_axes = {"x": centers[:, 0], "y": centers[:, 1]}
+    if is_3d:
+        points["PC3"] = coordinates[:, 2]
+        axes["z"] = "PC3"
+        center_axes["z"] = centers[:, 2]
+    fig = scatter(
+        points, **axes, color="Cluster", hover_data={"Record Index": True},
+        labels={f"PC{i + 1}": f"PC{i + 1} ({share:.1%})" for i, share in enumerate(variance)},
         opacity=0.76, title=f"{SEGMENTS[experiment.segment].title} · {algorithm} · K={len(names)}",
         color_discrete_map=color_map, category_orders={"Cluster": list(names.values())},
     )
-    fig.update_traces(marker={"size": 5})
-    centers = model["centers"]
-    fig.add_scatter(
-        x=centers[:, 0], y=centers[:, 1], mode="markers", name=CENTER_NAMES[algorithm],
+    fig.update_traces(marker={"size": 3 if is_3d else 5})
+    add_centers = fig.add_scatter3d if is_3d else fig.add_scatter
+    add_centers(
+        **center_axes, mode="markers", name=CENTER_NAMES[algorithm],
         text=[names[index] for index in range(len(centers))],
         hovertemplate="%{text}<extra>" + CENTER_NAMES[algorithm] + "</extra>",
         marker={"color": "#222222", "symbol": "diamond", "size": 13, "line": {"color": "white", "width": 1.5}},
     )
-    fig.update_yaxes(scaleanchor="x", scaleratio=1)
+    if is_3d:
+        fig.update_scenes(aspectmode="data")
+    else:
+        fig.update_yaxes(scaleanchor="x", scaleratio=1)
+        fig.update_layout(dragmode="pan")
     fig.update_layout(
         height=650, template="plotly_white", legend_title_text="Cluster Segment",
-        dragmode="pan", margin={"l": 20, "r": 20, "t": 65, "b": 20},
+        margin={"l": 20, "r": 20, "t": 65, "b": 20},
     )
-    st.markdown("#### 2D Interactive Clustering")
     st.plotly_chart(fig, use_container_width=True, config={"scrollZoom": True, "displaylogo": False})
     st.caption(
         f"PCA projects {len(plot_rows):,} sampled records and the {CENTER_NAMES[algorithm].lower()} "
