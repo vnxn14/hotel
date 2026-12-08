@@ -23,7 +23,8 @@ SEGMENTS = {
         topic="Booking Lead Time, Channel & Cancellation Risk",
         numeric_weight=0.45,
         attributes=(
-            "lead_time", "market_segment", "deposit_type", "arrival_season",
+            "lead_time", "market_segment", "deposit_type", "is_repeated_guest",
+            "historical_cancellation_rate",
         ),
         profile_means=(
             "is_repeated_guest", "previous_cancellations", "previous_bookings_not_canceled",
@@ -40,7 +41,7 @@ SEGMENTS = {
         title="Guest",
         topic="Travel Party, Stay Patterns & Room-Night Demand",
         numeric_weight=0.28,
-        attributes=("party_composition", "total_stay_nights", "weekend_stay_ratio", "arrival_season"),
+        attributes=("party_composition", "total_stay_nights", "weekend_stay_ratio"),
         profile_means=(
             "adults", "children", "babies", "total_guests", "total_stay_nights",
             "has_children", "weekend_stay_ratio", "adr",
@@ -99,7 +100,6 @@ CLUSTER_RECOMMENDATIONS = {
     "Advance Planners": "Test advance-purchase offers and earlier booking reminders.",
     "Long-Lead Advance Planners": "Plan campaigns for guests who make reservations several months ahead.",
     "Returning / History-Heavy Guests": "Use prior booking history to tailor loyalty and rebooking offers.",
-    "Peak Summer Arrivals": "Align summer staffing and packages with the arrival pattern.",
     "Weekend-Heavy Stays": "Time leisure offers and staffing for weekend demand.",
     "Weekday-Heavy Stays": "Test weekday packages and plan staffing around weekday demand.",
 }
@@ -138,14 +138,13 @@ def cluster_name(row: dict, segment: str) -> str:
     ):
         return "Returning / History-Heavy Guests"
     lead = row.get("Median lead_time", missing)
+    lead_label = ""
     if 0 <= lead <= 7:
-        return "Last-Minute Bookings"
-    if lead > 120:
-        return "Long-Lead Advance Planners"
-    if lead >= 60:
-        return "Advance Planners"
-    if row.get("July and August Arrival Share", missing) >= 0.5:
-        return "Peak Summer Arrivals"
+        lead_label = "Last-Minute"
+    elif lead > 120:
+        lead_label = "Long-Lead"
+    elif lead >= 60:
+        lead_label = "Advance"
     if row.get("Top market_segment Share (%)", 0) >= 50:
         market = row["Top market_segment"]
         channel_names = {
@@ -155,7 +154,9 @@ def cluster_name(row: dict, segment: str) -> str:
             "Corporate": "Corporate Bookings",
         }
         if market in channel_names:
-            return channel_names[market]
+            return f"{lead_label} {channel_names[market]}".strip()
+    if lead_label:
+        return f"{lead_label} Bookings"
     if weekend_share >= 0.5:
         return "Weekend-Heavy Stays"
     if weekend_share <= 0.25:
@@ -261,13 +262,6 @@ def profile_table(
                     stats[f"Top {column}"] = str(counts.index[0])
                     stats[f"Top {column} Share (%)"] = round(100 * counts.iloc[0] / len(group), 2)
         name = cluster_name(stats, segment)
-        season = stats.get("Top arrival_season")
-        if (
-            segment == "booking" and "arrival_season" in attributes
-            and season in {"Spring", "Summer", "Autumn", "Winter"}
-            and stats.get("Top arrival_season Share (%)", 0) >= 90
-        ):
-            name = f"{season} Bookings"
         party = stats.get("Top party_composition")
         if (
             segment == "guest" and "party_composition" in attributes

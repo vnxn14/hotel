@@ -174,15 +174,50 @@ def show_method(experiment, *, comparison=False):
         )
 
 
-def show_topic_summary(profiles, segment):
+def show_topic_summary(profiles, segment, *, show_chart=False):
     columns = ["Cluster", "Cluster Name", "Bookings"]
+    chart_data = profiles.assign(
+        **{"Cluster label": profiles["Cluster Name"] + " (Cluster " + profiles["Cluster"].astype(str) + ")"}
+    )
     if segment == "booking" and "Cancellation Rate (%)" in profiles:
         st.markdown("##### Observed Cancellations by Cluster")
         columns += ["Known Outcomes", "Canceled Bookings", "Cancellation Rate (%)"]
+        if show_chart:
+            hover = {
+                "Bookings": ":,", "Known Outcomes": ":,", "Canceled Bookings": ":,",
+                "Median lead_time": ":.0f", "Top market_segment": True, "Top deposit_type": True,
+                "Top arrival_season": True,
+            }
+            fig = px.bar(
+                chart_data.sort_values("Cancellation Rate (%)", ascending=True),
+                x="Cancellation Rate (%)", y="Cluster label", orientation="h",
+                text="Cancellation Rate (%)", hover_data={key: value for key, value in hover.items() if key in chart_data},
+                labels={"Cluster label": "Cluster", "Median lead_time": "Median lead time (days)",
+                        "Top market_segment": "Most common market segment", "Top deposit_type": "Most common deposit",
+                        "Top arrival_season": "Most common arrival season"},
+            )
+            fig.update_traces(texttemplate="%{text:.1f}%")
+            fig.update_xaxes(range=[0, 100], ticksuffix="%")
+            st.plotly_chart(fig, width="stretch")
         st.dataframe(profiles[columns], use_container_width=True, hide_index=True)
     if segment == "guest" and "Room-Night Share (%)" in profiles:
         st.markdown("##### Booked Room Nights by Cluster")
         columns += ["Share (%)", "Avg total_stay_nights", "Booked Room Nights", "Room-Night Share (%)"]
+        if show_chart:
+            hover = {
+                "Booked Room Nights": ":,", "Avg total_stay_nights": ":.1f",
+                "Top party_composition": True, "Avg weekend_stay_ratio": ":.0%", "Top arrival_season": True,
+            }
+            fig = px.bar(
+                chart_data.sort_values("Room-Night Share (%)", ascending=True).rename(columns={"Share (%)": "Booking Share (%)"}),
+                x=["Booking Share (%)", "Room-Night Share (%)"], y="Cluster label", orientation="h", barmode="group",
+                hover_data={key: value for key, value in hover.items() if key in chart_data},
+                labels={"Cluster label": "Cluster", "value": "Share (%)", "variable": "Metric",
+                        "Avg total_stay_nights": "Average stay nights", "Top party_composition": "Most common party",
+                        "Avg weekend_stay_ratio": "Average weekend share", "Top arrival_season": "Most common arrival season"},
+            )
+            fig.update_xaxes(range=[0, 100], ticksuffix="%")
+            st.plotly_chart(fig, width="stretch")
         st.dataframe(
             profiles[columns].rename(columns={"Share (%)": "Booking Share (%)", "Avg total_stay_nights": "Average Stay Nights"}),
             use_container_width=True, hide_index=True,
@@ -664,7 +699,7 @@ if page == "Segmentation EDA":
                 if error:
                     st.error(error)
                 else:
-                    show_topic_summary(model["profiles"], segment)
+                    show_topic_summary(model["profiles"], segment, show_chart=True)
 
 elif page == "Segmentation":
     segment = st.session_state.get("active_segment", "booking")
